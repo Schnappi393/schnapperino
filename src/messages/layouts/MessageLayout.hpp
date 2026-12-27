@@ -27,7 +27,7 @@ class MessageLayoutElement;
 struct MessagePaintContext;
 struct MessageLayoutContext;
 
-enum class MessageElementFlag : int64_t;
+enum class MessageElementFlag : uint64_t;
 using MessageElementFlags = FlagsEnum<MessageElementFlag>;
 
 enum class MessageLayoutFlag : uint8_t {

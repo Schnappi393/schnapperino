@@ -25,7 +25,9 @@
 #include "providers/jilchat/JilChatBadges.hpp"
 #include "providers/jiltv/Jiltv.hpp"
 #include "providers/limerino/LimerinoBadges.hpp"
+#include "providers/moddex/ModdexBadges.hpp"
 #include "providers/moltorino/MoltorinoSupporterBadges.hpp"
+#include "providers/satorino/SatorinoBadges.hpp"
 #include "providers/sevenoverlay/SevenOverlayBadges.hpp"
 #include "providers/solrino/SolrinoBadges.hpp"
 #include "providers/streamnook/StreamNookBadges.hpp"
@@ -455,6 +457,14 @@ void reloadBadgeProviders(const ChannelPtr &channel)
     if (settings->showBadgesSolrino)
     {
         app->getSolrinoBadges()->load(report("Solrino badges"));
+    }
+    if (settings->showBadgesSatorino)
+    {
+        app->getSatorinoBadges()->load(report("Satorino badges"));
+    }
+    if (settings->showBadgesModdex)
+    {
+        app->getModdexBadges()->load(report("Moddex badges"));
     }
     if (settings->showBadgesWydios)
     {

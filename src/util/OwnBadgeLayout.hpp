@@ -14,7 +14,7 @@
 namespace chatterino {
 
 class MessageElement;
-enum class MessageElementFlag : int64_t;
+enum class MessageElementFlag : uint64_t;
 
 /// The order the user wants their own badges in, and which of them they hide.
 /// This only changes how they see their own messages: it is kept on this

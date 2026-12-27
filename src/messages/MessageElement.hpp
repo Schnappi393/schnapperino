@@ -38,48 +38,48 @@ struct Emote;
 using EmotePtr = std::shared_ptr<const Emote>;
 
 /** @exposeenum c2.MessageElementFlag [flags] */
-enum class MessageElementFlag : int64_t {
-    None = 0LL,
-    Misc = (1LL << 0),
-    Text = (1LL << 1),
+enum class MessageElementFlag : uint64_t {
+    None = 0ULL,
+    Misc = (1ULL << 0),
+    Text = (1ULL << 1),
 
-    Username = (1LL << 2),
-    Timestamp = (1LL << 3),
+    Username = (1ULL << 2),
+    Timestamp = (1ULL << 3),
 
-    EmoteImage = (1LL << 4),
-    EmoteText = (1LL << 5),
+    EmoteImage = (1ULL << 4),
+    EmoteText = (1ULL << 5),
     Emote = EmoteImage | EmoteText,
 
-    BadgeHomiesSupporter = (1LL << 7),
-    TwitchGif = (1LL << 9),
+    BadgeHomiesSupporter = (1ULL << 7),
+    TwitchGif = (1ULL << 9),
 
-    ChannelPointReward = (1LL << 8),
+    ChannelPointReward = (1ULL << 8),
     ChannelPointRewardImage = ChannelPointReward | EmoteImage,
 
-    // unused: (1LL << 10),
+    // (1ULL << 10) is occupied by BadgeSatorino
 
-    BitsStatic = (1LL << 11),
-    BitsAnimated = (1LL << 12),
+    BitsStatic = (1ULL << 11),
+    BitsAnimated = (1ULL << 12),
 
-    BadgeSharedChannel = (1LL << 37),
+    BadgeSharedChannel = (1ULL << 37),
 
-    BadgeGlobalAuthority = (1LL << 13),
+    BadgeGlobalAuthority = (1ULL << 13),
 
-    BadgePredictions = (1LL << 14),
+    BadgePredictions = (1ULL << 14),
 
-    BadgeChannelAuthority = (1LL << 15),
+    BadgeChannelAuthority = (1ULL << 15),
 
-    BadgeSubscription = (1LL << 16),
+    BadgeSubscription = (1ULL << 16),
 
-    BadgeVanity = (1LL << 17),
+    BadgeVanity = (1ULL << 17),
 
-    BadgeChatterino = (1LL << 18),
+    BadgeChatterino = (1ULL << 18),
 
-    BadgeSevenTV = (1LL << 36),
+    BadgeSevenTV = (1ULL << 36),
 
-    BadgeBttv = (1LL << 6),
+    BadgeBttv = (1ULL << 6),
 
-    BadgeFfz = (1LL << 19),
+    BadgeFfz = (1ULL << 19),
 
     // Slot 8: Homies
     // - Homies developer
@@ -87,35 +87,37 @@ enum class MessageElementFlag : int64_t {
     // - Homies founder
     // - Homies supporter (both founder & normal)
     // - Homies custom badge
-    BadgeHomies = (1LL << 61),
-    BadgeHomiesCustom = (1LL << 35),
-    BadgeMoltorino = (1LL << 34),
+    BadgeHomies = (1ULL << 61),
+    BadgeHomiesCustom = (1ULL << 35),
+    BadgeMoltorino = (1ULL << 34),
 
     // Slot 9: Folhinha
     // - FolhinhaBot Plus
     // - FolhinhaBot Plus (Founder)
     // - FolhinhaBot Supporter
-    BadgeFolhinha = (1LL << 62),
+    BadgeFolhinha = (1ULL << 62),
 
-    BadgeFfzAp = (1LL << 43),
-    BadgeDankChat = (1LL << 44),
-    BadgeChatsen = (1LL << 45),
-    BadgeJilChat = (1LL << 46),
-    BadgeBluzyrino = (1LL << 42),
-    BadgeBadgeHQ = (1LL << 47),
-    BadgeLimerino = (1LL << 48),
-    BadgeJiltv = (1LL << 49),
-    BadgeStreamNook = (1LL << 53),
+    BadgeFfzAp = (1ULL << 43),
+    BadgeDankChat = (1ULL << 44),
+    BadgeChatsen = (1ULL << 45),
+    BadgeJilChat = (1ULL << 46),
+    BadgeBluzyrino = (1ULL << 42),
+    BadgeBadgeHQ = (1ULL << 47),
+    BadgeLimerino = (1ULL << 48),
+    BadgeJiltv = (1ULL << 49),
+    BadgeStreamNook = (1ULL << 53),
 
     /// A name that must not get a 7TV, BetterTTV or JilTV paint: those
     /// are looked up by name, and TikTok names are not Twitch names
-    NoUsernamePaint = (1LL << 54),
-    BadgeSolrino = (1LL << 55),
-    BadgeWydios = (1LL << 56),
-    BadgeChatlee = (1LL << 57),
-    BadgeEnhancer = (1LL << 58),
-    BadgeBChat = (1LL << 59),
-    BadgeSevenOverlay = (1LL << 60),
+    NoUsernamePaint = (1ULL << 54),
+    BadgeSolrino = (1ULL << 55),
+    BadgeWydios = (1ULL << 56),
+    BadgeChatlee = (1ULL << 57),
+    BadgeEnhancer = (1ULL << 58),
+    BadgeBChat = (1ULL << 59),
+    BadgeSevenOverlay = (1ULL << 60),
+    BadgeSatorino = (1ULL << 10),
+    BadgeModdex = (1ULL << 63),
 
     Badges = BadgeGlobalAuthority | BadgePredictions | BadgeChannelAuthority |
         BadgeSubscription | BadgeVanity | BadgeChatterino | BadgeSevenTV |
@@ -124,64 +126,65 @@ enum class MessageElementFlag : int64_t {
         BadgeFfzAp | BadgeDankChat | BadgeJilChat | BadgeChatsen |
         BadgeBluzyrino | BadgeBadgeHQ | BadgeLimerino | BadgeJiltv |
         BadgeStreamNook | BadgeSolrino | BadgeWydios | BadgeChatlee |
-        BadgeEnhancer | BadgeBChat | BadgeSevenOverlay,
+        BadgeEnhancer | BadgeBChat | BadgeSevenOverlay | BadgeSatorino |
+        BadgeModdex,
 
-    ChannelName = (1LL << 20),
+    ChannelName = (1ULL << 20),
 
-    BitsAmount = (1LL << 21),
+    BitsAmount = (1ULL << 21),
 
-    ModeratorTools = (1LL << 22),
+    ModeratorTools = (1ULL << 22),
 
-    EmojiImage = (1LL << 23),
-    EmojiText = (1LL << 24),
+    EmojiImage = (1ULL << 23),
+    EmojiText = (1ULL << 24),
     EmojiAll = EmojiImage | EmojiText,
 
-    AlwaysShow = (1LL << 25),
+    AlwaysShow = (1ULL << 25),
 
     // used in the ChannelView class to make the collapse buttons visible if
     // needed
-    Collapsed = (1LL << 26),
+    Collapsed = (1ULL << 26),
 
     // A mention of a username that isn't the author of the message
-    Mention = (1LL << 27),
+    Mention = (1ULL << 27),
 
-    RepeatedMessageCounter = (1LL << 28),
+    RepeatedMessageCounter = (1ULL << 28),
 
     // used to check if links should be lowercased
-    LowercaseLinks = (1LL << 29),
+    LowercaseLinks = (1ULL << 29),
     /// Not part of the message's text, so matches aren't looked for in it
-    IgnoreExactMatch = (1LL << 30),
+    IgnoreExactMatch = (1ULL << 30),
     /// Only shown while the message is selected in the AutoMod queue
-    AutoModReviewExpanded = (1LL << 31),
+    AutoModReviewExpanded = (1ULL << 31),
 
     // for elements of the message reply
-    RepliedMessage = (1LL << 32),
+    RepliedMessage = (1ULL << 32),
 
     // for the reply button element
-    ReplyButton = (1LL << 33),
+    ReplyButton = (1ULL << 33),
 
-    // (1LL << 36) is occupied by BadgeSevenTV
+    // (1ULL << 36) is occupied by BadgeSevenTV
 
     /// The timestamp in the header (i.e. top part of the "Announcement" message)
-    HeaderTimestamp = (1LL << 38),
+    HeaderTimestamp = (1ULL << 38),
 
     /// Applied to all elements of the announcement header
-    AnnouncementHeader = (1LL << 39),
+    AnnouncementHeader = (1ULL << 39),
 
     /// Applied to all elements of subscription and resubscription headers
-    SubscriptionHeader = (1LL << 40),
+    SubscriptionHeader = (1ULL << 40),
 
     /// Applied to all elements of watch streak headers
-    WatchStreakHeader = (1LL << 41),
+    WatchStreakHeader = (1ULL << 41),
 
     /// `Username` but the username comes from Kick
-    KickUsername = (1LL << 50),
+    KickUsername = (1ULL << 50),
 
     /// Always show the platform badge.
-    PlatformBadgeAlways = (1LL << 51),
+    PlatformBadgeAlways = (1ULL << 51),
     /// Show the platform badge if the selected channel's platform is different
     /// from the message's.
-    PlatformBadgeIfUnselected = (1LL << 52),
+    PlatformBadgeIfUnselected = (1ULL << 52),
 
     Default = Timestamp | Badges | Username | BitsStatic | EmoteImage |
         BitsAmount | Text | AlwaysShow,

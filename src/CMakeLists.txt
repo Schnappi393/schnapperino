@@ -540,6 +540,10 @@ set(SOURCE_FILES
 
         providers/dankchat/DankChatBadges.cpp
         providers/dankchat/DankChatBadges.hpp
+        providers/moddex/ModdexBadges.cpp
+        providers/moddex/ModdexBadges.hpp
+        providers/satorino/SatorinoBadges.cpp
+        providers/satorino/SatorinoBadges.hpp
         providers/solrino/SolrinoBadges.cpp
         providers/solrino/SolrinoBadges.hpp
         providers/streamnook/StreamNookBadges.cpp

@@ -31,7 +31,7 @@ class MessageElement;
 class Image;
 using ImagePtr = std::shared_ptr<Image>;
 enum class FontStyle : uint8_t;
-enum class MessageElementFlag : int64_t;
+enum class MessageElementFlag : uint64_t;
 struct MessageColors;
 struct AnimatedMessageShadow;
 

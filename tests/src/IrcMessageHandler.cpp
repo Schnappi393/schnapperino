@@ -32,6 +32,8 @@
 #include "providers/folhinha/FolhinhaBadges.hpp"
 #include "providers/homies/HomiesBadges.hpp"
 #include "providers/jilchat/JilChatBadges.hpp"
+#include "providers/moddex/ModdexBadges.hpp"
+#include "providers/satorino/SatorinoBadges.hpp"
 #include "providers/seventv/SeventvBadges.hpp"
 #include "providers/seventv/SeventvPersonalEmotes.hpp"
 #include "providers/twitch/api/Helix.hpp"
@@ -217,6 +219,16 @@ public:
         return &this->bchatBadges;
     }
 
+    SatorinoBadges *getSatorinoBadges() override
+    {
+        return &this->satorinoBadges;
+    }
+
+    ModdexBadges *getModdexBadges() override
+    {
+        return &this->moddexBadges;
+    }
+
     mock::EmptyLogging logging;
     AccountController accounts;
     mock::EmoteController emotes;
@@ -243,6 +255,8 @@ public:
     ChatsenBadges chatsenBadges;
     EnhancerBadges enhancerBadges;
     BChatBadges bchatBadges;
+    SatorinoBadges satorinoBadges;
+    ModdexBadges moddexBadges;
 };
 
 std::pair<const EmoteName, EmotePtr> makeEmote(Emote &&emote)

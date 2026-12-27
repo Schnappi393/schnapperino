@@ -51,7 +51,7 @@ using MessagePtr = std::shared_ptr<const Message>;
 class MessageLayout;
 using MessageLayoutPtr = std::shared_ptr<MessageLayout>;
 
-enum class MessageElementFlag : int64_t;
+enum class MessageElementFlag : uint64_t;
 using MessageElementFlags = FlagsEnum<MessageElementFlag>;
 
 class Scrollbar;

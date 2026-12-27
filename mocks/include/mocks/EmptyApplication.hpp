@@ -236,6 +236,18 @@ public:
         return nullptr;
     }
 
+    SatorinoBadges *getSatorinoBadges() override
+    {
+        assert(!"getSatorinoBadges was called without being initialized");
+        return nullptr;
+    }
+
+    ModdexBadges *getModdexBadges() override
+    {
+        assert(!"getModdexBadges was called without being initialized");
+        return nullptr;
+    }
+
     StreamNookBadges *getStreamNookBadges() override
     {
         assert(!"getStreamNookBadges was called without being initialized");

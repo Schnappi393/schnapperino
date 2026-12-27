@@ -1408,6 +1408,16 @@ void GeneralPage::initLayout(GeneralPageView &layout)
         ->addKeywords({"solrino"})
         ->setTooltip("The badge a Solrino user picked to wear.")
         ->addTo(layout);
+    SettingWidget::checkbox("Satorino", s.showBadgesSatorino)
+        ->addKeywords({"satorino", "satos", "badges"})
+        ->setTooltip("Badges worn by Satorino users. Nothing is requested "
+                     "from Satorino while this is off.")
+        ->addTo(layout);
+    SettingWidget::checkbox("Moddex", s.showBadgesModdex)
+        ->addKeywords({"moddex", "badges"})
+        ->setTooltip("Badges worn by Moddex users, updated live. Nothing is "
+                     "requested from Moddex while this is off.")
+        ->addTo(layout);
     SettingWidget::checkbox("7Overlay", s.showBadgesSevenOverlay)
         ->addKeywords({"7overlay", "seven overlay"})
         ->setTooltip("The badge a 7Overlay user picked to show, looked up per "

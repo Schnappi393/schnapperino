@@ -47,7 +47,7 @@ class Theme;
 class Fonts;
 class TrayController;
 
-enum class MessageElementFlag : int64_t;
+enum class MessageElementFlag : uint64_t;
 using MessageElementFlags = FlagsEnum<MessageElementFlag>;
 enum class WindowType;
 

@@ -63,6 +63,8 @@ class FolhinhaBadges;
 class FfzApBadges;
 class DankChatBadges;
 class SolrinoBadges;
+class SatorinoBadges;
+class ModdexBadges;
 class BChatBadges;
 class WydiosBadges;
 class SevenOverlayBadges;
@@ -137,6 +139,8 @@ public:
     virtual FfzApBadges *getFfzApBadges() = 0;
     virtual DankChatBadges *getDankChatBadges() = 0;
     virtual SolrinoBadges *getSolrinoBadges() = 0;
+    virtual SatorinoBadges *getSatorinoBadges() = 0;
+    virtual ModdexBadges *getModdexBadges() = 0;
     virtual BChatBadges *getBChatBadges() = 0;
     virtual WydiosBadges *getWydiosBadges() = 0;
     virtual SevenOverlayBadges *getSevenOverlayBadges() = 0;
@@ -250,6 +254,8 @@ private:
     std::unique_ptr<FfzApBadges> ffzApBadges;
     std::unique_ptr<DankChatBadges> dankChatBadges;
     std::unique_ptr<SolrinoBadges> solrinoBadges;
+    std::unique_ptr<SatorinoBadges> satorinoBadges;
+    std::unique_ptr<ModdexBadges> moddexBadges;
     std::unique_ptr<BChatBadges> bchatBadges;
     std::unique_ptr<WydiosBadges> wydiosBadges;
     std::unique_ptr<SevenOverlayBadges> sevenOverlayBadges;
@@ -325,6 +331,8 @@ public:
     FfzApBadges *getFfzApBadges() override;
     DankChatBadges *getDankChatBadges() override;
     SolrinoBadges *getSolrinoBadges() override;
+    SatorinoBadges *getSatorinoBadges() override;
+    ModdexBadges *getModdexBadges() override;
     BChatBadges *getBChatBadges() override;
     WydiosBadges *getWydiosBadges() override;
     SevenOverlayBadges *getSevenOverlayBadges() override;

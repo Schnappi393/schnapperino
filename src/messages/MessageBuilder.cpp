@@ -45,8 +45,10 @@
 #include "providers/jiltv/Jiltv.hpp"
 #include "providers/limerino/LimerinoBadges.hpp"
 #include "providers/links/LinkResolver.hpp"
+#include "providers/moddex/ModdexBadges.hpp"
 #include "providers/moltorino/MoltorinoSupporterBadges.hpp"
 #include "providers/repetitions/RepeatedMessageDetector.hpp"
+#include "providers/satorino/SatorinoBadges.hpp"
 #include "providers/sevenoverlay/SevenOverlayBadges.hpp"
 #include "providers/seventv/SeventvBadges.hpp"
 #include "providers/seventv/SeventvEmotes.hpp"
@@ -1744,6 +1746,8 @@ void MessageBuilder::refreshThirdPartyBadges(Message &message,
         MessageElementFlag::BadgeMoltorino,
         MessageElementFlag::BadgeBluzyrino,
         MessageElementFlag::BadgeSolrino,
+        MessageElementFlag::BadgeSatorino,
+        MessageElementFlag::BadgeModdex,
         MessageElementFlag::BadgeSevenOverlay,
         MessageElementFlag::BadgeBChat,
         MessageElementFlag::BadgeWydios,
@@ -1771,6 +1775,8 @@ void MessageBuilder::refreshThirdPartyBadges(Message &message,
     builder.appendMoltorinoBadges(message.userID);
     builder.appendBluzyrinoBadges(message.userID);
     builder.appendSolrinoBadges(message.userID);
+    builder.appendSatorinoBadges(message.userID);
+    builder.appendModdexBadges(message.userID);
     builder.appendSevenOverlayBadges(message.userID);
     builder.appendBChatBadges(message.userID);
     builder.appendWydiosBadges(message.userID);
@@ -2698,6 +2704,8 @@ std::pair<MessagePtrMut, HighlightAlert> MessageBuilder::makeIrcMessage(
         builder.appendMoltorinoBadges(userID);
         builder.appendBluzyrinoBadges(userID);
         builder.appendSolrinoBadges(userID);
+        builder.appendSatorinoBadges(userID);
+        builder.appendModdexBadges(userID);
         builder.appendSevenOverlayBadges(userID);
         builder.appendBChatBadges(userID);
         builder.appendWydiosBadges(userID);
@@ -4423,6 +4431,24 @@ void MessageBuilder::appendSolrinoBadges(const QString &userID)
     }
 }
 
+void MessageBuilder::appendSatorinoBadges(const QString &userID)
+{
+    for (const auto &badge : getApp()->getSatorinoBadges()->getBadges(userID))
+    {
+        this->emplace<BadgeElement>(badge, MessageElementFlag::BadgeSatorino);
+        this->message().externalBadges.emplace_back(badge->name.string);
+    }
+}
+
+void MessageBuilder::appendModdexBadges(const QString &userID)
+{
+    if (auto badge = getApp()->getModdexBadges()->getBadge(userID))
+    {
+        this->emplace<BadgeElement>(*badge, MessageElementFlag::BadgeModdex);
+        this->message().externalBadges.emplace_back((*badge)->name.string);
+    }
+}
+
 void MessageBuilder::appendSevenOverlayBadges(const QString &userID)
 {
     // 7Overlay is asked per user, so not at all while its badges are off
@@ -4840,6 +4866,8 @@ MessagePtr MessageBuilder::makeSelfBadgePreviewMessage(
     builder.appendMoltorinoBadges(userId);
     builder.appendBluzyrinoBadges(userId);
     builder.appendSolrinoBadges(userId);
+    builder.appendSatorinoBadges(userId);
+    builder.appendModdexBadges(userId);
     builder.appendSevenOverlayBadges(userId);
     builder.appendBChatBadges(userId);
     builder.appendWydiosBadges(userId);

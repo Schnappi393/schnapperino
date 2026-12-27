@@ -63,10 +63,12 @@
 #include "providers/jilchat/JilChatBadges.hpp"
 #include "providers/jilchat/JilChatDailyQuote.hpp"
 #include "providers/limerino/LimerinoBadges.hpp"
+#include "providers/moddex/ModdexBadges.hpp"
 #include "providers/moltorino/MoltorinoAuth.hpp"
 #include "providers/moltorino/MoltorinoSupporterBadges.hpp"
 #include "providers/potat/PotatCommands.hpp"
 #include "providers/repetitions/RepeatedMessageDetector.hpp"
+#include "providers/satorino/SatorinoBadges.hpp"
 #include "providers/sevenoverlay/SevenOverlayBadges.hpp"
 #include "providers/seventv/SeventvBadges.hpp"
 #include "providers/seventv/SeventvEventAPI.hpp"
@@ -241,6 +243,8 @@ Application::Application(Settings &_settings, const Paths &paths,
     , ffzApBadges(new FfzApBadges)
     , dankChatBadges(new DankChatBadges)
     , solrinoBadges(new SolrinoBadges)
+    , satorinoBadges(new SatorinoBadges)
+    , moddexBadges(new ModdexBadges)
     , bchatBadges(new BChatBadges)
     , wydiosBadges(new WydiosBadges)
     , sevenOverlayBadges(new SevenOverlayBadges)
@@ -336,6 +340,8 @@ void Application::initialize(Settings &settings, const Paths &paths)
     this->jilChatBadges->initialize();
     this->bluzyrinoBadges->initialize();
     this->solrinoBadges->initialize();
+    this->satorinoBadges->initialize();
+    this->moddexBadges->initialize();
     this->bchatBadges->initialize();
     this->chatleeBadges->initialize();
     this->streamNookBadges->initialize();
@@ -660,6 +666,18 @@ SolrinoBadges *Application::getSolrinoBadges()
 {
     assert(this->solrinoBadges);
     return this->solrinoBadges.get();
+}
+
+SatorinoBadges *Application::getSatorinoBadges()
+{
+    assert(this->satorinoBadges);
+    return this->satorinoBadges.get();
+}
+
+ModdexBadges *Application::getModdexBadges()
+{
+    assert(this->moddexBadges);
+    return this->moddexBadges.get();
 }
 
 BChatBadges *Application::getBChatBadges()
@@ -1022,6 +1040,8 @@ void Application::stop()
     this->ffzApBadges.reset();
     this->dankChatBadges.reset();
     this->solrinoBadges.reset();
+    this->satorinoBadges.reset();
+    this->moddexBadges.reset();
     this->bchatBadges.reset();
     this->wydiosBadges.reset();
     this->sevenOverlayBadges.reset();
