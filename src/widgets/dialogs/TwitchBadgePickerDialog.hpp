@@ -72,6 +72,7 @@ private:
         BttvEffects,
         Moltorino,
         Solrino,
+        Satorino,
         Chatlee,
         JilChat,
         Bluzyrino,
@@ -113,6 +114,18 @@ private:
     void rebuildSolrinoBadges();
     /// Makes the Solrino badge `badgeId` the one worn; none if empty.
     void selectSolrino(const QString &badgeId);
+    /// Satorino: signed in with the __Host-satorino session cookie of
+    /// satorino.satos.cc
+    void loadSatorino(bool force = false);
+    void rebuildSatorino();
+    void connectSatorino();
+    void disconnectSatorino();
+    /// Equips/unequips the Satorino badge `artworkId`, or hides all if empty.
+    void selectSatorino(const QString &artworkId);
+    void satorinoRequest(
+        const std::optional<QJsonObject> &post,
+        const std::function<void(const QJsonObject &)> &onData,
+        const std::function<void(const QString &)> &onError);
     void loadChatleeBadges(bool force = false);
     void rebuildChatleeBadges();
     /// Makes the Chatlee badge `slug` the one worn; none if empty.
@@ -237,6 +250,7 @@ private:
     QPushButton *bttvEffectTabButton_{};
     QPushButton *moltorinoTabButton_{};
     QPushButton *solrinoTabButton_{};
+    QPushButton *satorinoTabButton_{};
     QPushButton *chatleeTabButton_{};
     QPushButton *jilChatTabButton_{};
     QPushButton *bluzyrinoTabButton_{};
@@ -295,6 +309,25 @@ private:
     QString solrinoSelected_;
     bool solrinoLoading_ = false;
     bool solrinoLoaded_ = false;
+
+    struct SatorinoBadgeOption {
+        GqlBadge badge;
+        bool cosmetic = false;
+    };
+    /// The value of the __Host-satorino cookie of satorino.satos.cc
+    QString satorinoCookie_;
+    bool satorinoCookieRead_ = false;
+    bool satorinoLoading_ = false;
+    bool satorinoLoaded_ = false;
+    QJsonObject satorinoMe_;
+    QJsonObject satorinoCatalogue_;
+    QJsonObject satorinoCosmetics_;
+    QVector<SatorinoBadgeOption> satorinoBadges_;
+    /// Currently equipped artwork IDs in display order
+    QStringList satorinoOrder_;
+    /// Regular (non-cosmetic) equipped artwork IDs in selection-age order
+    QStringList satorinoQueue_;
+    int satorinoBadgeLimit_ = 1;
 
     /// The Chatlee badges the user owns. `badge.id` is the slug.
     QVector<MoltorinoBadgeOption> chatleeBadges_;

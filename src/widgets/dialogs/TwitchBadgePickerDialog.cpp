@@ -26,6 +26,7 @@
 #include "providers/jiltv/JiltvAuth.hpp"
 #include "providers/moltorino/MoltorinoAuth.hpp"
 #include "providers/moltorino/MoltorinoSupporterBadges.hpp"
+#include "providers/satorino/SatorinoBadges.hpp"
 #include "providers/sevenoverlay/SevenOverlayBadges.hpp"
 #include "providers/seventv/paints/Paint.hpp"
 #include "providers/seventv/SeventvPaints.hpp"
@@ -205,6 +206,13 @@ constexpr auto SOLRINO_BADGES_URL =
     "https://solrino-badges.solrino-badge-server.workers.dev/v2/badges";
 constexpr auto SOLRINO_PROFILE_URL =
     "https://solrino-badges.solrino-badge-server.workers.dev/v2/badges/me";
+constexpr auto SATORINO_ORIGIN = "https://satorino.satos.cc";
+constexpr auto SATORINO_ME_URL = "https://satorino.satos.cc/api/me";
+constexpr auto SATORINO_BADGES_FEED_URL =
+    "https://satorino.satos.cc/api/v2/badges";
+constexpr auto SATORINO_SET_BADGE_URL = "https://satorino.satos.cc/api/badge";
+constexpr auto SATORINO_SITE_URL = "https://satorino.satos.cc/badges";
+constexpr auto SATORINO_CREDENTIAL_PROVIDER = "satorino";
 
 int scaledSeparatorHeight(float scale)
 {
@@ -2294,6 +2302,7 @@ TwitchBadgePickerDialog::TwitchBadgePickerDialog(TwitchChannel *channel,
     this->bttvTabButton_ = makeTab(otherTabRow, "BTTV Badge", View::Bttv);
     otherTabRow->addWidget(this->moltorinoTabButton_, 1);
     this->solrinoTabButton_ = makeTab(otherTabRow, "Solrino", View::Solrino);
+    this->satorinoTabButton_ = makeTab(otherTabRow, "Satorino", View::Satorino);
     this->chatleeTabButton_ = makeTab(otherTabRow, "Chatlee", View::Chatlee);
     auto *paintTabRow = new QHBoxLayout();
     paintTabRow->setSpacing(tabSpacing);
@@ -2567,6 +2576,7 @@ void TwitchBadgePickerDialog::rebuildContent()
     if (this->badgesLoading_ && this->view_ != View::Color &&
         this->view_ != View::Bttv && this->view_ != View::BttvEffects &&
         this->view_ != View::Moltorino && this->view_ != View::Solrino &&
+        this->view_ != View::Satorino &&
         this->view_ != View::Chatlee && this->view_ != View::JilChat &&
         this->view_ != View::Bluzyrino && this->view_ != View::DankChat &&
         this->view_ != View::BadgeHQ && this->view_ != View::SevenOverlay &&
@@ -2599,6 +2609,10 @@ void TwitchBadgePickerDialog::rebuildContent()
     else if (this->view_ == View::Solrino)
     {
         this->rebuildSolrinoBadges();
+    }
+    else if (this->view_ == View::Satorino)
+    {
+        this->rebuildSatorino();
     }
     else if (this->view_ == View::Chatlee)
     {
@@ -3140,6 +3154,7 @@ void TwitchBadgePickerDialog::switchView(View view)
     this->bttvEffectTabButton_->setChecked(view == View::BttvEffects);
     this->moltorinoTabButton_->setChecked(view == View::Moltorino);
     this->solrinoTabButton_->setChecked(view == View::Solrino);
+    this->satorinoTabButton_->setChecked(view == View::Satorino);
     this->chatleeTabButton_->setChecked(view == View::Chatlee);
     this->jilChatTabButton_->setChecked(view == View::JilChat);
     this->bluzyrinoTabButton_->setChecked(view == View::Bluzyrino);
@@ -3165,6 +3180,10 @@ void TwitchBadgePickerDialog::switchView(View view)
     else if (view == View::Solrino)
     {
         this->loadSolrinoBadges(false);
+    }
+    else if (view == View::Satorino)
+    {
+        this->loadSatorino(false);
     }
     else if (view == View::Chatlee)
     {
@@ -5530,6 +5549,696 @@ void TwitchBadgePickerDialog::selectSolrino(const QString &badgeId)
             self->loadSolrinoBadges(true);
         })
         .execute();
+}
+
+void TwitchBadgePickerDialog::satorinoRequest(
+    const std::optional<QJsonObject> &post,
+    const std::function<void(const QJsonObject &)> &onData,
+    const std::function<void(const QString &)> &onError)
+{
+    const QPointer<TwitchBadgePickerDialog> self = this;
+    auto request =
+        NetworkRequest(QUrl(QString::fromLatin1(post ? SATORINO_SET_BADGE_URL
+                                                     : SATORINO_ME_URL)),
+                       post ? NetworkRequestType::Post
+                            : NetworkRequestType::Get)
+            .header("Cookie",
+                    "__Host-satorino=" + this->satorinoCookie_.toUtf8())
+            .header("Accept", "application/json")
+            .timeout(15000);
+    if (post)
+    {
+        request = std::move(request)
+                      .header("Origin", SATORINO_ORIGIN)
+                      .header("X-Satorino", "1")
+                      .json(*post);
+    }
+    std::move(request)
+        .onSuccess([self, post, onData, onError](const NetworkResult &result) {
+            if (!self)
+            {
+                return;
+            }
+            const auto obj = result.parseJson();
+            if (!post && !obj.contains(QStringLiteral("ownedBadges")))
+            {
+                onError(QStringLiteral(
+                    "Your Satorino login expired. Connect it again."));
+                return;
+            }
+            onData(obj);
+        })
+        .onError([self, onError](const NetworkResult &result) {
+            if (!self)
+            {
+                return;
+            }
+            if (result.status() == 401 || result.status() == 403)
+            {
+                onError(QStringLiteral(
+                    "Your Satorino login expired. Connect it again."));
+                return;
+            }
+            const auto message = result.parseJson().value("error").toString();
+            onError(message.isEmpty() ? result.formatError() : message);
+        })
+        .execute();
+}
+
+void TwitchBadgePickerDialog::loadSatorino(bool force)
+{
+    if (this->satorinoLoading_ || (this->satorinoLoaded_ && !force))
+    {
+        return;
+    }
+
+    const auto account = getApp()->getAccounts()->twitch.getCurrent();
+    if (!account || account->isAnon())
+    {
+        this->setStatus(
+            QStringLiteral("Log in with Twitch to connect Satorino."), true);
+        this->rebuildContent();
+        return;
+    }
+
+    if (!this->satorinoCookieRead_)
+    {
+        this->satorinoLoading_ = true;
+        this->setStatus(QStringLiteral("Loading Satorino..."));
+        this->rebuildContent();
+        Credentials::instance().get(
+            QString::fromLatin1(SATORINO_CREDENTIAL_PROVIDER),
+            account->getUserId(), this, [this](const QString &cookie) {
+                this->satorinoCookieRead_ = true;
+                this->satorinoCookie_ = cookie;
+                this->satorinoLoading_ = false;
+                this->setStatus({});
+                this->loadSatorino(true);
+            });
+        return;
+    }
+
+    if (this->satorinoCookie_.isEmpty())
+    {
+        this->rebuildContent();
+        return;
+    }
+
+    this->satorinoLoading_ = true;
+    this->setStatus(QStringLiteral("Loading Satorino badges..."));
+    this->rebuildContent();
+
+    const QPointer<TwitchBadgePickerDialog> self = this;
+    this->satorinoRequest(
+        std::nullopt,
+        [self](const QJsonObject &me) {
+            if (!self)
+            {
+                return;
+            }
+            NetworkRequest(QUrl(QString::fromLatin1(SATORINO_BADGES_FEED_URL)))
+                .header("Accept", "application/json")
+                .timeout(15000)
+                .onSuccess([self, me](const NetworkResult &feedResult) {
+                    if (!self)
+                    {
+                        return;
+                    }
+                    auto resolveUrl = [](const QString &raw) {
+                        if (raw.startsWith(u'/'))
+                        {
+                            return QString::fromLatin1(SATORINO_ORIGIN) + raw;
+                        }
+                        return raw;
+                    };
+
+                    auto merged = feedResult.parseJson()
+                                      .value(QStringLiteral("badges"))
+                                      .toObject();
+                    QJsonObject cosmetics;
+                    if (me.value(QStringLiteral("cosmeticChoices")).isObject())
+                    {
+                        cosmetics = me.value(QStringLiteral("cosmeticChoices"))
+                                        .toObject();
+                    }
+                    else if (me.value(QStringLiteral("cosmetic")).isObject())
+                    {
+                        const auto single =
+                            me.value(QStringLiteral("cosmetic")).toObject();
+                        const auto singleId =
+                            single.value(QStringLiteral("id")).toString();
+                        if (!singleId.isEmpty())
+                        {
+                            cosmetics.insert(singleId, single);
+                        }
+                    }
+
+                    for (auto it = cosmetics.constBegin();
+                         it != cosmetics.constEnd(); ++it)
+                    {
+                        merged.insert(it.key(), it.value());
+                    }
+
+                    self->satorinoMe_ = me;
+                    self->satorinoCatalogue_ = merged;
+                    self->satorinoCosmetics_ = cosmetics;
+                    self->satorinoBadgeLimit_ = std::max(
+                        1, me.value(QStringLiteral("badgeLimit")).toInt(1));
+
+                    self->satorinoOrder_.clear();
+                    self->satorinoQueue_.clear();
+                    const auto displayOrder =
+                        me.value(QStringLiteral("displayOrder")).toArray();
+                    for (const auto &entry : displayOrder)
+                    {
+                        const auto id = entry.toString();
+                        if (id.isEmpty() || !merged.contains(id) ||
+                            self->satorinoOrder_.contains(id))
+                        {
+                            continue;
+                        }
+                        self->satorinoOrder_.append(id);
+                        if (!cosmetics.contains(id))
+                        {
+                            self->satorinoQueue_.append(id);
+                        }
+                    }
+
+                    self->satorinoBadges_.clear();
+                    QSet<QString> seen;
+                    const auto appendOption = [&](const QString &id,
+                                                  bool isCosmetic) {
+                        if (id.isEmpty() || seen.contains(id) ||
+                            !merged.contains(id))
+                        {
+                            return;
+                        }
+                        const auto obj = merged.value(id).toObject();
+                        const auto img1 = resolveUrl(
+                            obj.value(QStringLiteral("image1x")).toString());
+                        auto img2 = resolveUrl(
+                            obj.value(QStringLiteral("image2x")).toString());
+                        auto img3 = resolveUrl(
+                            obj.value(QStringLiteral("image3x")).toString());
+                        if (img2.isEmpty())
+                        {
+                            img2 = img1;
+                        }
+                        if (img3.isEmpty())
+                        {
+                            img3 = img2;
+                        }
+                        if (img1.isEmpty())
+                        {
+                            return;
+                        }
+
+                        auto title = obj.value(QStringLiteral("pickerName"))
+                                         .toString()
+                                         .trimmed();
+                        if (title.isEmpty())
+                        {
+                            title = obj.value(QStringLiteral("name"))
+                                        .toString()
+                                        .trimmed();
+                        }
+                        if (title.isEmpty())
+                        {
+                            title = id;
+                        }
+
+                        seen.insert(id);
+                        self->satorinoBadges_.push_back({
+                            .badge =
+                                {
+                                    .id = id,
+                                    .setID = id,
+                                    .title = title,
+                                    .image1x = img1,
+                                    .image2x = img2,
+                                    .image4x = img3,
+                                },
+                            .cosmetic = isCosmetic,
+                        });
+                    };
+
+                    const auto owned =
+                        me.value(QStringLiteral("ownedBadges")).toArray();
+                    for (const auto &entry : owned)
+                    {
+                        appendOption(entry.toString(), false);
+                    }
+                    for (auto it = cosmetics.constBegin();
+                         it != cosmetics.constEnd(); ++it)
+                    {
+                        appendOption(it.key(), true);
+                    }
+
+                    self->satorinoLoading_ = false;
+                    self->satorinoLoaded_ = true;
+                    self->setStatus({});
+                    self->rebuildContent();
+                })
+                .onError([self](const NetworkResult &result) {
+                    if (!self)
+                    {
+                        return;
+                    }
+                    self->satorinoLoading_ = false;
+                    self->satorinoLoaded_ = false;
+                    self->setStatus(
+                        QStringLiteral("Could not load Satorino badges: %1")
+                            .arg(result.formatError()),
+                        true);
+                    self->rebuildContent();
+                })
+                .execute();
+        },
+        [self](const QString &error) {
+            if (!self)
+            {
+                return;
+            }
+            self->satorinoLoading_ = false;
+            self->satorinoLoaded_ = false;
+            self->setStatus(error, true);
+            self->rebuildContent();
+        });
+}
+
+void TwitchBadgePickerDialog::rebuildSatorino()
+{
+    const bool connected = !this->satorinoCookie_.isEmpty();
+
+    auto *headerRow = new QWidget(this->contentWidget_);
+    auto *header = new QHBoxLayout(headerRow);
+    header->setContentsMargins(0, 0, 0, 0);
+    auto *texts = new QVBoxLayout();
+    texts->setSpacing(0);
+    auto *title = new QLabel("Satorino badges", this->contentWidget_);
+    title->setObjectName("TwitchBadgePickerSectionLabel");
+    texts->addWidget(title);
+
+    QString hintText;
+    if (!connected)
+    {
+        hintText = QStringLiteral(
+            "Connect Satorino to choose the badges you wear in chat.");
+    }
+    else if (this->satorinoLoaded_ && !this->satorinoLoading_)
+    {
+        int usedRegular = 0;
+        for (const auto &id : std::as_const(this->satorinoOrder_))
+        {
+            if (!this->satorinoCosmetics_.contains(id))
+            {
+                ++usedRegular;
+            }
+        }
+        hintText = QStringLiteral(
+                       "%1 of %2 regular slots used. Click badges to equip or "
+                       "remove.")
+                       .arg(usedRegular)
+                       .arg(this->satorinoBadgeLimit_);
+        if (!this->satorinoCosmetics_.isEmpty())
+        {
+            hintText += QStringLiteral(" Custom badges use no slots.");
+        }
+    }
+    else
+    {
+        hintText = QStringLiteral("Choose the badges you wear on Satorino.");
+    }
+
+    auto *hint = new QLabel(hintText, this->contentWidget_);
+    hint->setWordWrap(true);
+    texts->addWidget(hint);
+    header->addLayout(texts, 1);
+
+    auto *connectButton =
+        new QPushButton(connected ? "Disconnect" : "Connect", headerRow);
+    connectButton->setCursor(Qt::PointingHandCursor);
+    connectButton->setEnabled(!this->satorinoLoading_ &&
+                              !this->actionInFlight_);
+    QObject::connect(connectButton, &QPushButton::clicked, this,
+                     [this, connected] {
+                         // Defer: both rebuild content and delete this button.
+                         QTimer::singleShot(0, this, [this, connected] {
+                             if (connected)
+                             {
+                                 this->disconnectSatorino();
+                             }
+                             else
+                             {
+                                 this->connectSatorino();
+                             }
+                         });
+                     });
+    header->addWidget(connectButton, 0, Qt::AlignTop);
+    this->contentLayout_->addWidget(headerRow);
+
+    if (!connected || this->satorinoLoading_ || !this->satorinoLoaded_)
+    {
+        return;
+    }
+
+    if (this->satorinoBadges_.isEmpty())
+    {
+        this->contentLayout_->addWidget(makeEmptyListLabel(
+            QStringLiteral("You don't have any Satorino badges yet. Unlock "
+                           "them on satorino.satos.cc."),
+            this->contentWidget_));
+        return;
+    }
+
+    const auto needle = this->searchQuery_.trimmed();
+    const int gridColumns = this->badgeGridColumns();
+    auto *gridWidget = new QWidget(this->contentWidget_);
+    auto *grid = new QGridLayout(gridWidget);
+    grid->setContentsMargins(0, 0, 0, 0);
+    grid->setSpacing(BADGE_GRID_SPACING);
+
+    int row = 0;
+    int col = 0;
+    const auto next = [&] {
+        if (++col >= gridColumns)
+        {
+            col = 0;
+            ++row;
+        }
+    };
+
+    if (needle.isEmpty())
+    {
+        auto *noBadgeTile = new NoBadgeTileButton(gridWidget);
+        noBadgeTile->setToolTip(QStringLiteral("No Satorino badge"));
+        noBadgeTile->setEnabled(!this->actionInFlight_);
+        noBadgeTile->setSelected(this->satorinoOrder_.isEmpty());
+        QObject::connect(noBadgeTile, &QPushButton::clicked, this, [this] {
+            this->selectSatorino({});
+        });
+        grid->addWidget(noBadgeTile, row, col);
+        next();
+    }
+
+    int shown = 0;
+    for (const auto &option : std::as_const(this->satorinoBadges_))
+    {
+        if (!badgeMatchesSearch(option.badge, needle))
+        {
+            continue;
+        }
+
+        auto *tile = new BadgeTileButton(option.badge, gridWidget);
+        tile->setSelected(this->satorinoOrder_.contains(option.badge.id));
+        tile->setEnabled(!this->actionInFlight_);
+        QObject::connect(tile, &QPushButton::clicked, this,
+                         [this, id = option.badge.id] {
+                             this->selectSatorino(id);
+                         });
+        grid->addWidget(tile, row, col);
+        ++shown;
+        next();
+    }
+
+    if (shown == 0 && !needle.isEmpty())
+    {
+        this->contentLayout_->addWidget(makeEmptyListLabel(
+            QStringLiteral("No matching badges."), this->contentWidget_));
+        return;
+    }
+
+    this->contentLayout_->addWidget(gridWidget);
+}
+
+void TwitchBadgePickerDialog::connectSatorino()
+{
+    const auto account = getApp()->getAccounts()->twitch.getCurrent();
+    if (!account || account->isAnon())
+    {
+        this->setStatus(
+            QStringLiteral("Log in with Twitch to connect Satorino."), true);
+        return;
+    }
+
+    const QPointer<TwitchBadgePickerDialog> self = this;
+    const auto cookie = this->askForToken(
+        QStringLiteral("Satorino"), {}, QString::fromLatin1(SATORINO_SITE_URL),
+        QStringLiteral(
+            "1. Click \"Open Satorino\" and sign in there with Twitch.\n"
+            "2. Open the developer tools (F12) and go to Application (or "
+            "Storage), then Cookies, then https://satorino.satos.cc.\n"
+            "3. Copy the value of __Host-satorino and paste it below.\n\n"
+            "It stays on this device. If your Satorino session expires, "
+            "connect it again."),
+        QStringLiteral("Value of __Host-satorino"));
+    if (!self || !cookie)
+    {
+        return;
+    }
+
+    auto value = *cookie;
+    const QString prefix = QStringLiteral("__Host-satorino=");
+    if (value.startsWith(prefix))
+    {
+        value = value.mid(prefix.size());
+    }
+    this->satorinoCookie_ = value;
+    this->satorinoCookieRead_ = true;
+    Credentials::instance().set(
+        QString::fromLatin1(SATORINO_CREDENTIAL_PROVIDER), account->getUserId(),
+        value);
+    this->setStatus({});
+    this->loadSatorino(true);
+}
+
+void TwitchBadgePickerDialog::disconnectSatorino()
+{
+    const auto account = getApp()->getAccounts()->twitch.getCurrent();
+    if (account && !account->isAnon())
+    {
+        Credentials::instance().erase(
+            QString::fromLatin1(SATORINO_CREDENTIAL_PROVIDER),
+            account->getUserId());
+    }
+    this->satorinoCookie_.clear();
+    this->satorinoLoaded_ = false;
+    this->satorinoBadges_.clear();
+    this->satorinoOrder_.clear();
+    this->satorinoQueue_.clear();
+    this->satorinoMe_ = {};
+    this->satorinoCatalogue_ = {};
+    this->satorinoCosmetics_ = {};
+    this->setStatus({});
+    this->rebuildContent();
+}
+
+void TwitchBadgePickerDialog::selectSatorino(const QString &artworkId)
+{
+    const auto account = getApp()->getAccounts()->twitch.getCurrent();
+    if (this->actionInFlight_ || this->satorinoCookie_.isEmpty() || !account ||
+        account->isAnon())
+    {
+        return;
+    }
+
+    const bool multipleCosmetics =
+        this->satorinoMe_.value(QStringLiteral("activeCosmetics")).isArray();
+    const bool hasManualCosmetics =
+        this->satorinoMe_.value(QStringLiteral("manualCosmetics")).isArray();
+    QSet<QString> manualCosmetics;
+    if (hasManualCosmetics)
+    {
+        const auto arr =
+            this->satorinoMe_.value(QStringLiteral("manualCosmetics"))
+                .toArray();
+        for (const auto &v : arr)
+        {
+            manualCosmetics.insert(v.toString());
+        }
+    }
+    const auto badgeGroups =
+        this->satorinoMe_.value(QStringLiteral("badgeGroups")).toObject();
+
+    const auto isCosmetic = [this](const QString &id) {
+        return this->satorinoCosmetics_.contains(id);
+    };
+    const auto isRegular = [&](const QString &id) {
+        return !isCosmetic(id);
+    };
+    const auto singleChoice = [&](const QString &key) {
+        return isCosmetic(key) &&
+               (!multipleCosmetics ||
+                (hasManualCosmetics && !manualCosmetics.contains(key)));
+    };
+
+    auto nextOrder = this->satorinoOrder_;
+    auto nextQueue = this->satorinoQueue_;
+
+    if (artworkId.isEmpty())
+    {
+        nextOrder.clear();
+    }
+    else if (nextOrder.contains(artworkId))
+    {
+        nextOrder.removeAll(artworkId);
+    }
+    else
+    {
+        int replace = -1;
+        if (isCosmetic(artworkId))
+        {
+            if (singleChoice(artworkId))
+            {
+                for (int i = 0; i < nextOrder.size(); ++i)
+                {
+                    if (singleChoice(nextOrder[i]))
+                    {
+                        replace = i;
+                        break;
+                    }
+                }
+            }
+        }
+        else
+        {
+            const auto newGroup = badgeGroups.value(artworkId).toString();
+            for (int i = 0; i < nextOrder.size(); ++i)
+            {
+                const auto &key = nextOrder[i];
+                if (isRegular(key) &&
+                    (this->satorinoBadgeLimit_ == 1 ||
+                     (!newGroup.isEmpty() &&
+                      badgeGroups.value(key).toString() == newGroup)))
+                {
+                    replace = i;
+                    break;
+                }
+            }
+        }
+
+        if (replace < 0 && isRegular(artworkId) &&
+            nextQueue.size() >= this->satorinoBadgeLimit_ &&
+            !nextQueue.isEmpty())
+        {
+            nextOrder.removeAll(nextQueue.first());
+        }
+        if (replace < 0)
+        {
+            nextOrder.append(artworkId);
+        }
+        else
+        {
+            nextOrder[replace] = artworkId;
+        }
+    }
+
+    QStringList filteredQueue;
+    for (const auto &key : std::as_const(nextQueue))
+    {
+        if (nextOrder.contains(key) && !filteredQueue.contains(key))
+        {
+            filteredQueue.append(key);
+        }
+    }
+    if (!artworkId.isEmpty() && isRegular(artworkId) &&
+        nextOrder.contains(artworkId))
+    {
+        filteredQueue.removeAll(artworkId);
+        filteredQueue.append(artworkId);
+    }
+    nextQueue = std::move(filteredQueue);
+
+    QJsonArray badgeIds;
+    QJsonArray displayOrder;
+    QJsonArray worn;
+    for (const auto &id : std::as_const(nextOrder))
+    {
+        displayOrder.append(id);
+        if (isCosmetic(id))
+        {
+            worn.append(id);
+        }
+        else
+        {
+            badgeIds.append(id);
+        }
+    }
+
+    QJsonObject selection{
+        {QStringLiteral("badgeIds"), badgeIds},
+        {QStringLiteral("displayOrder"), displayOrder},
+    };
+    if (multipleCosmetics)
+    {
+        selection.insert(QStringLiteral("cosmeticIds"), worn);
+    }
+    else if (this->satorinoMe_.value(QStringLiteral("cosmeticChoices"))
+                 .isObject())
+    {
+        selection.insert(QStringLiteral("cosmeticId"),
+                         worn.isEmpty() ? QJsonValue(QJsonValue::Null)
+                                        : worn.first());
+    }
+    else if (this->satorinoMe_.value(QStringLiteral("cosmetic")).isObject())
+    {
+        selection.insert(QStringLiteral("showCosmetic"), !worn.isEmpty());
+    }
+
+    this->actionInFlight_ = true;
+    this->setStatus({});
+    this->rebuildContent();
+
+    const QPointer<TwitchBadgePickerDialog> self = this;
+    const auto userId = account->getUserId();
+    this->satorinoRequest(
+        selection,
+        [self, userId, nextOrder, nextQueue](const QJsonObject &) {
+            if (!self)
+            {
+                return;
+            }
+            self->actionInFlight_ = false;
+            self->satorinoOrder_ = nextOrder;
+            self->satorinoQueue_ = nextQueue;
+
+            if (auto *provider = getApp()->getSatorinoBadges())
+            {
+                std::vector<EmotePtr> emotes;
+                emotes.reserve(static_cast<std::size_t>(nextOrder.size()));
+                for (const auto &id : std::as_const(nextOrder))
+                {
+                    if (auto emote = SatorinoBadges::makeBadgeFromJson(
+                            id, self->satorinoCatalogue_.value(id).toObject()))
+                    {
+                        emotes.push_back(std::move(emote));
+                    }
+                }
+                provider->setUserBadges(userId, std::move(emotes));
+                provider->reload();
+            }
+
+            if (self->channel_ != nullptr)
+            {
+                self->channel_->addSystemMessage(
+                    nextOrder.isEmpty()
+                        ? QStringLiteral("Satorino badges hidden.")
+                        : QStringLiteral("Satorino badges updated."));
+            }
+            self->rebuildContent();
+        },
+        [self](const QString &error) {
+            if (!self)
+            {
+                return;
+            }
+            self->actionInFlight_ = false;
+            self->setStatus(
+                QStringLiteral("Could not change Satorino badges: %1")
+                    .arg(error),
+                true);
+            self->rebuildContent();
+        });
 }
 
 void TwitchBadgePickerDialog::loadJilChatBadges(bool force)

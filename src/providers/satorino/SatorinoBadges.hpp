@@ -17,6 +17,8 @@
 #include <unordered_map>
 #include <vector>
 
+class QJsonObject;
+
 namespace chatterino {
 
 struct Emote;
@@ -37,6 +39,17 @@ public:
     /// @param onDone called once the answer is there, with whether loading
     ///               worked
     void load(const std::function<void(bool)> &onDone = {});
+
+    /// Clears the saved ETag and fetches the badge feed again.
+    void reload(const std::function<void(bool)> &onDone = {});
+
+    /// Updates a single user's cached badges immediately (e.g. after changing
+    /// them in the badge picker) and notifies windows to redraw.
+    void setUserBadges(const QString &userID, std::vector<EmotePtr> badges);
+
+    /// Builds a Satorino badge Emote from a catalogue or cosmetic JSON entry.
+    static EmotePtr makeBadgeFromJson(const QString &artworkId,
+                                      const QJsonObject &obj);
 
 private:
     bool applyPayload(const QByteArray &payload);

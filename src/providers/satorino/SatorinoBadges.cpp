@@ -30,6 +30,7 @@ using namespace std::chrono_literals;
 
 namespace {
 
+constexpr auto SATORINO_ORIGIN = "https://satorino.satos.cc";
 constexpr auto BADGES_URL = "https://satorino.satos.cc/api/v2/badges";
 constexpr auto IMAGE_HOST = "satorino.satos.cc";
 constexpr qsizetype MAX_PAYLOAD_SIZE = 4 * 1024 * 1024;
@@ -53,6 +54,15 @@ bool validImageUrl(const QString &value)
            !url.hasFragment();
 }
 
+QString resolveBadgeUrl(const QString &raw)
+{
+    if (raw.startsWith(u'/'))
+    {
+        return QString::fromLatin1(SATORINO_ORIGIN) + raw;
+    }
+    return raw;
+}
+
 EmotePtr makeBadge(const QString &artworkId, const QJsonObject &obj)
 {
     if (artworkId.isEmpty() || artworkId.size() > 128)
@@ -60,13 +70,13 @@ EmotePtr makeBadge(const QString &artworkId, const QJsonObject &obj)
         return nullptr;
     }
 
-    const auto img1 = obj.value(u"image1x"_s).toString();
+    const auto img1 = resolveBadgeUrl(obj.value(u"image1x"_s).toString());
     if (!validImageUrl(img1))
     {
         return nullptr;
     }
 
-    auto img2 = obj.value(u"image2x"_s).toString();
+    auto img2 = resolveBadgeUrl(obj.value(u"image2x"_s).toString());
     if (img2.isEmpty())
     {
         img2 = img1;
@@ -76,7 +86,7 @@ EmotePtr makeBadge(const QString &artworkId, const QJsonObject &obj)
         return nullptr;
     }
 
-    auto img3 = obj.value(u"image3x"_s).toString();
+    auto img3 = resolveBadgeUrl(obj.value(u"image3x"_s).toString());
     if (img3.isEmpty())
     {
         img3 = img2;
@@ -252,6 +262,42 @@ bool SatorinoBadges::applyPayload(const QByteArray &payload)
     qCDebug(chatterinoApp) << "[Satorino] Loaded badges for" << count
                            << "users";
     return true;
+}
+
+void SatorinoBadges::reload(const std::function<void(bool)> &onDone)
+{
+    {
+        std::unique_lock lock(this->mutex_);
+        this->etag_.clear();
+    }
+    this->load(onDone);
+}
+
+void SatorinoBadges::setUserBadges(const QString &userID,
+                                   std::vector<EmotePtr> badges)
+{
+    if (!validUserId(userID))
+    {
+        return;
+    }
+    {
+        std::unique_lock lock(this->mutex_);
+        if (badges.empty())
+        {
+            this->users_.erase(userID);
+        }
+        else
+        {
+            this->users_[userID] = std::move(badges);
+        }
+    }
+    WindowManager::notifyBadgesUpdated(userID);
+}
+
+EmotePtr SatorinoBadges::makeBadgeFromJson(const QString &artworkId,
+                                           const QJsonObject &obj)
+{
+    return makeBadge(artworkId, obj);
 }
 
 void SatorinoBadges::load(const std::function<void(bool)> &onDone)
