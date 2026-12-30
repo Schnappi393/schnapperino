@@ -189,6 +189,11 @@ private:
         const QString &path, const std::optional<QJsonObject> &postBody,
         const std::function<void(const QJsonObject &data)> &onData,
         const std::function<void(const QString &error)> &onError);
+    void thisgeRequestWithCookie(
+        const QString &cookie, const QString &path,
+        const std::optional<QJsonObject> &postBody,
+        const std::function<void(const QJsonObject &data)> &onData,
+        const std::function<void(const QString &error)> &onError);
     void connectThisge();
     void disconnectThisge();
     void loadThisge(bool force = false);

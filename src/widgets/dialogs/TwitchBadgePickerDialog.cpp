@@ -245,6 +245,7 @@ constexpr auto TURTEG_SITE_URL = "https://turteg.xslash.ovh";
 constexpr auto TURTEG_CREDENTIAL_PROVIDER = "turtegbot";
 constexpr auto THISGE_API_BASE = "https://api.thisge.app";
 constexpr auto THISGE_SITE_URL = "https://thisge.app/customize";
+constexpr auto THISGE_AUTH_ME_URL = "https://api.thisge.app/auth/me";
 constexpr auto THISGE_ORIGIN = "https://thisge.app";
 constexpr auto THISGE_CREDENTIAL_PROVIDER = "thisge";
 
@@ -10141,10 +10142,48 @@ QString formatThisgeBadgeId(const QString &id)
     return id;
 }
 
+QString parseThisgeCookie(const QString &raw)
+{
+    auto value = raw.trimmed();
+    if (value.isEmpty() || value.contains(u'\n') || value.contains(u'\r'))
+    {
+        return {};
+    }
+
+    auto stripMatchingQuotes = [](QString &s) {
+        while (s.size() >= 2 &&
+               ((s.front() == u'"' && s.back() == u'"') ||
+                (s.front() == u'\'' && s.back() == u'\'')))
+        {
+            s = s.mid(1, s.size() - 2).trimmed();
+        }
+    };
+
+    stripMatchingQuotes(value);
+
+    if (value.startsWith(QStringLiteral("Cookie:"), Qt::CaseInsensitive))
+    {
+        value = value.mid(7).trimmed();
+    }
+
+    const auto sessionIdx =
+        value.indexOf(QStringLiteral("thisge:session="), 0,
+                      Qt::CaseInsensitive);
+    if (sessionIdx >= 0)
+    {
+        return sanitizeCookieValue(value.mid(sessionIdx),
+                                   QStringLiteral("thisge:session"));
+    }
+
+    stripMatchingQuotes(value);
+    return value;
+}
+
 }  // namespace
 
-void TwitchBadgePickerDialog::thisgeRequest(
-    const QString &path, const std::optional<QJsonObject> &postBody,
+void TwitchBadgePickerDialog::thisgeRequestWithCookie(
+    const QString &cookie, const QString &path,
+    const std::optional<QJsonObject> &postBody,
     const std::function<void(const QJsonObject &data)> &onData,
     const std::function<void(const QString &error)> &onError)
 {
@@ -10153,7 +10192,7 @@ void TwitchBadgePickerDialog::thisgeRequest(
         NetworkRequest(QUrl(QString::fromLatin1(THISGE_API_BASE) + path),
                        postBody ? NetworkRequestType::Post
                                 : NetworkRequestType::Get)
-            .header("Cookie", "thisge:session=" + this->thisgeCookie_.toUtf8())
+            .header("Cookie", "thisge:session=" + cookie.toUtf8())
             .header("Origin", THISGE_ORIGIN)
             .header("Accept", "application/json")
             .attribute(QNetworkRequest::CookieLoadControlAttribute,
@@ -10202,6 +10241,15 @@ void TwitchBadgePickerDialog::thisgeRequest(
         .execute();
 }
 
+void TwitchBadgePickerDialog::thisgeRequest(
+    const QString &path, const std::optional<QJsonObject> &postBody,
+    const std::function<void(const QJsonObject &data)> &onData,
+    const std::function<void(const QString &error)> &onError)
+{
+    this->thisgeRequestWithCookie(this->thisgeCookie_, path, postBody, onData,
+                                  onError);
+}
+
 void TwitchBadgePickerDialog::connectThisge()
 {
     const auto account = getApp()->getAccounts()->twitch.getCurrent();
@@ -10213,24 +10261,71 @@ void TwitchBadgePickerDialog::connectThisge()
         return;
     }
 
+    const auto deactivateAction = this->windowDeactivateAction;
+    this->windowDeactivateAction = WindowDeactivateAction::Nothing;
     const QPointer<TwitchBadgePickerDialog> self = this;
-    const auto pasted = this->askForToken(
-        QStringLiteral("Thisge"), {}, QString::fromLatin1(THISGE_SITE_URL),
+
+    QDialog dialog;
+    dialog.setWindowTitle(QStringLiteral("Connect Thisge"));
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *intro = new QLabel(
         QStringLiteral(
-            "1. Click \"Open Thisge\" and sign in there with Twitch.\n"
-            "2. Open the developer tools (F12) and go to Application (or "
-            "Storage), then Cookies, then https://thisge.app (or "
-            "https://api.thisge.app).\n"
-            "3. Copy the value of thisge:session and paste it below.\n\n"
-            "It stays on this device. If your Thisge session expires, connect "
-            "it again."),
-        QStringLiteral("Value of thisge:session"));
-    if (!self || !pasted)
+            "Thisge stores its session cookie on https://api.thisge.app "
+            "(not on https://thisge.app).\n\n"
+            "1. Click \"1. Open thisge.app (sign in)\" and sign in with Twitch "
+            "(if not already signed in).\n"
+            "2. Click \"2. Open api.thisge.app (get cookie)\" — if signed in, "
+            "the page shows {\"user\":{...}}.\n"
+            "3. On that api.thisge.app tab, press F12 -> Storage / Application "
+            "-> Cookies -> https://api.thisge.app.\n"
+            "4. Copy the value of \"thisge:session\" (or the Cookie: header "
+            "from the Network tab) and paste it below.\n\n"
+            "It stays on this device."),
+        &dialog);
+    intro->setWordWrap(true);
+    layout->addWidget(intro);
+
+    auto *openSiteButton =
+        new QPushButton(QStringLiteral("1. Open thisge.app (sign in)"), &dialog);
+    QObject::connect(openSiteButton, &QPushButton::clicked, &dialog, [] {
+        QDesktopServices::openUrl(QUrl(QString::fromLatin1(THISGE_SITE_URL)));
+    });
+    layout->addWidget(openSiteButton);
+
+    auto *openApiButton = new QPushButton(
+        QStringLiteral("2. Open api.thisge.app (get cookie)"), &dialog);
+    QObject::connect(openApiButton, &QPushButton::clicked, &dialog, [] {
+        QDesktopServices::openUrl(
+            QUrl(QString::fromLatin1(THISGE_AUTH_ME_URL)));
+    });
+    layout->addWidget(openApiButton);
+
+    auto *tokenInput = new QLineEdit(&dialog);
+    tokenInput->setPlaceholderText(QStringLiteral("Value of thisge:session"));
+    tokenInput->setEchoMode(QLineEdit::Password);
+    layout->addWidget(tokenInput);
+
+    auto *buttons = new QDialogButtonBox(
+        QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog,
+                     &QDialog::accept);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog,
+                     &QDialog::reject);
+    layout->addWidget(buttons);
+
+    const auto accepted = dialog.exec() == QDialog::Accepted;
+    if (!self)
+    {
+        return;
+    }
+    this->windowDeactivateAction = deactivateAction;
+    this->activateWindow();
+    if (!accepted)
     {
         return;
     }
 
-    const auto sid = sanitizeCookieValue(*pasted, QStringLiteral("thisge:session"));
+    const auto sid = parseThisgeCookie(tokenInput->text());
     if (sid.isEmpty())
     {
         this->setStatus(
@@ -10239,13 +10334,59 @@ void TwitchBadgePickerDialog::connectThisge()
         return;
     }
 
-    this->thisgeCookie_ = sid;
-    this->thisgeCookieRead_ = true;
-    this->thisgeLoaded_ = false;
-    Credentials::instance().set(QString::fromLatin1(THISGE_CREDENTIAL_PROVIDER),
-                                account->getUserId(), sid);
-    this->setStatus({});
-    this->loadThisge(true);
+    const auto userId = account->getUserId();
+    this->thisgeLoading_ = true;
+    this->setStatus(QStringLiteral("Verifying Thisge login..."));
+    this->rebuildContent();
+
+    this->thisgeRequestWithCookie(
+        sid, QStringLiteral("/auth/me"), std::nullopt,
+        [self, userId, sid](const QJsonObject &data) {
+            if (!self)
+            {
+                return;
+            }
+            if (!data.value(QStringLiteral("user")).isObject())
+            {
+                self->thisgeLoading_ = false;
+                if (self->view_ == View::Thisge)
+                {
+                    self->setStatus(
+                        QStringLiteral(
+                            "Could not connect Thisge: Invalid or expired "
+                            "thisge:session cookie. Make sure "
+                            "api.thisge.app/auth/me shows {\"user\":{...}}."),
+                        true);
+                    self->rebuildContent();
+                }
+                return;
+            }
+            self->thisgeLoading_ = false;
+            self->thisgeCookie_ = sid;
+            self->thisgeCookieRead_ = true;
+            self->thisgeLoaded_ = false;
+            Credentials::instance().set(
+                QString::fromLatin1(THISGE_CREDENTIAL_PROVIDER), userId, sid);
+            if (self->view_ == View::Thisge)
+            {
+                self->setStatus({});
+            }
+            self->loadThisge(true);
+        },
+        [self](const QString &error) {
+            if (!self)
+            {
+                return;
+            }
+            self->thisgeLoading_ = false;
+            if (self->view_ == View::Thisge)
+            {
+                self->setStatus(
+                    QStringLiteral("Could not connect Thisge: %1").arg(error),
+                    true);
+                self->rebuildContent();
+            }
+        });
 }
 
 void TwitchBadgePickerDialog::disconnectThisge()
@@ -10411,8 +10552,11 @@ void TwitchBadgePickerDialog::loadThisge(bool force)
 
                 self->thisgeLoading_ = false;
                 self->thisgeLoaded_ = true;
-                self->setStatus({});
-                self->rebuildContent();
+                if (self->view_ == View::Thisge)
+                {
+                    self->setStatus({});
+                    self->rebuildContent();
+                }
             };
 
             self->thisgeRequest(
@@ -10432,10 +10576,14 @@ void TwitchBadgePickerDialog::loadThisge(bool force)
             }
             self->thisgeLoading_ = false;
             self->thisgeLoaded_ = false;
-            self->setStatus(
-                QStringLiteral("Could not load Thisge badges: %1").arg(error),
-                true);
-            self->rebuildContent();
+            if (self->view_ == View::Thisge)
+            {
+                self->setStatus(
+                    QStringLiteral("Could not load Thisge badges: %1")
+                        .arg(error),
+                    true);
+                self->rebuildContent();
+            }
         });
 }
 
