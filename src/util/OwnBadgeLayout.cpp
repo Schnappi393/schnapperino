@@ -145,6 +145,9 @@ constexpr std::array EXTRA_PROVIDERS{
     ExtraProvider{.kind = CustomBadgeKind::PolandBot,
                   .key = u"pb",
                   .name = u"Poland_BOT"},
+    ExtraProvider{.kind = CustomBadgeKind::UChat,
+                  .key = u"uc",
+                  .name = u"UChat"},
 };
 
 /// The key of a badge and what to call it. The key is empty for

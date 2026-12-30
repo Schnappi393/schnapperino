@@ -1428,6 +1428,11 @@ void GeneralPage::initLayout(GeneralPageView &layout)
         ->setTooltip("Role badges from devpoland.xyz (Poland_BOT). Nothing is "
                      "requested from devpoland.xyz while this is off.")
         ->addTo(layout);
+    SettingWidget::checkbox("UChat", s.showBadgesUChat)
+        ->addKeywords({"uchat", "unii", "yautc", "badges"})
+        ->setTooltip("Badges from UChat / unii.dev. Nothing is requested "
+                     "from api.unii.dev while this is off.")
+        ->addTo(layout);
     SettingWidget::checkbox("7Overlay", s.showBadgesSevenOverlay)
         ->addKeywords({"7overlay", "seven overlay"})
         ->setTooltip("The badge a 7Overlay user picked to show, looked up per "

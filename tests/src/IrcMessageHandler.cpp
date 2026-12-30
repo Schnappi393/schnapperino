@@ -44,6 +44,7 @@
 #include "providers/twitch/TwitchBadge.hpp"
 #include "providers/twitch/TwitchBadges.hpp"
 #include "providers/twitch/TwitchChannel.hpp"
+#include "providers/uchat/UChatBadges.hpp"
 #include "singletons/WindowManager.hpp"
 #include "Test.hpp"
 #include "util/IrcHelpers.hpp"
@@ -241,6 +242,11 @@ public:
         return &this->polandBotBadges;
     }
 
+    UChatBadges *getUChatBadges() override
+    {
+        return &this->uchatBadges;
+    }
+
     mock::EmptyLogging logging;
     AccountController accounts;
     mock::EmoteController emotes;
@@ -271,6 +277,7 @@ public:
     ModdexBadges moddexBadges;
     BetterinoBadges betterinoBadges;
     PolandBotBadges polandBotBadges;
+    UChatBadges uchatBadges;
 };
 
 std::pair<const EmoteName, EmotePtr> makeEmote(Emote &&emote)

@@ -197,6 +197,7 @@ using MessageElementFlags = FlagsEnum<MessageElementFlag>;
 enum class CustomBadgeKind : uint8_t {
     None = 0,
     PolandBot = 1,
+    UChat = 2,
 };
 
 class MessageElement

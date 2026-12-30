@@ -66,6 +66,7 @@
 #include "providers/twitch/TwitchIrc.hpp"
 #include "providers/twitch/TwitchIrcServer.hpp"
 #include "providers/twitch/TwitchUsers.hpp"
+#include "providers/uchat/UChatBadges.hpp"
 #include "providers/twitch/UserColor.hpp"
 #include "providers/wydios/WydiosBadges.hpp"
 #include "singletons/Resources.hpp"
@@ -1783,6 +1784,7 @@ void MessageBuilder::refreshThirdPartyBadges(Message &message,
     builder.appendModdexBadges(message.userID);
     builder.appendBetterinoBadges(message.userID);
     builder.appendPolandBotBadges(message.userID);
+    builder.appendUChatBadges(message.userID);
     builder.appendSevenOverlayBadges(message.userID);
     builder.appendBChatBadges(message.userID);
     builder.appendWydiosBadges(message.userID);
@@ -2714,6 +2716,7 @@ std::pair<MessagePtrMut, HighlightAlert> MessageBuilder::makeIrcMessage(
         builder.appendModdexBadges(userID);
         builder.appendBetterinoBadges(userID);
         builder.appendPolandBotBadges(userID);
+        builder.appendUChatBadges(userID);
         builder.appendSevenOverlayBadges(userID);
         builder.appendBChatBadges(userID);
         builder.appendWydiosBadges(userID);
@@ -4477,39 +4480,22 @@ void MessageBuilder::appendBetterinoBadges(const QString &userID)
 
 void MessageBuilder::appendPolandBotBadges(const QString &userID)
 {
-    auto badges = getApp()->getPolandBotBadges()->getBadges(userID);
-    if (badges.empty())
-    {
-        return;
-    }
-
-    if (const auto current = getApp()->getAccounts()->twitch.getCurrent();
-        current && !current->isAnon() && current->getUserId() == userID)
-    {
-        const auto selection =
-            getSettings()->polandBotOwnBadge.getValue().trimmed();
-        if (selection == u"none"_s)
-        {
-            return;
-        }
-        if (!selection.isEmpty())
-        {
-            const auto found = std::ranges::find_if(
-                badges, [&selection](const EmotePtr &badge) {
-                    return badge->id.string == selection;
-                });
-            if (found != badges.end())
-            {
-                badges = {*found};
-            }
-        }
-    }
-
-    for (const auto &badge : badges)
+    for (const auto &badge : getApp()->getPolandBotBadges()->getBadges(userID))
     {
         auto *el =
             this->emplace<BadgeElement>(badge, MessageElementFlag::BadgeExtra);
         el->setCustomBadgeKind(CustomBadgeKind::PolandBot);
+        this->message().externalBadges.emplace_back(badge->name.string);
+    }
+}
+
+void MessageBuilder::appendUChatBadges(const QString &userID)
+{
+    for (const auto &badge : getApp()->getUChatBadges()->getBadges(userID))
+    {
+        auto *el =
+            this->emplace<BadgeElement>(badge, MessageElementFlag::BadgeExtra);
+        el->setCustomBadgeKind(CustomBadgeKind::UChat);
         this->message().externalBadges.emplace_back(badge->name.string);
     }
 }
@@ -4935,6 +4921,7 @@ MessagePtr MessageBuilder::makeSelfBadgePreviewMessage(
     builder.appendModdexBadges(userId);
     builder.appendBetterinoBadges(userId);
     builder.appendPolandBotBadges(userId);
+    builder.appendUChatBadges(userId);
     builder.appendSevenOverlayBadges(userId);
     builder.appendBChatBadges(userId);
     builder.appendWydiosBadges(userId);

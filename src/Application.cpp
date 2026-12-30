@@ -79,6 +79,7 @@
 #include "providers/solrino/SolrinoBadges.hpp"
 #include "providers/streamnook/StreamNookBadges.hpp"
 #include "providers/supibot/SupibotCommands.hpp"
+#include "providers/uchat/UChatBadges.hpp"
 #include "providers/twitch/ChannelPointReward.hpp"
 #include "providers/twitch/PubSubManager.hpp"
 #include "providers/twitch/PubSubMessages.hpp"
@@ -249,6 +250,7 @@ Application::Application(Settings &_settings, const Paths &paths,
     , moddexBadges(new ModdexBadges)
     , betterinoBadges(new BetterinoBadges)
     , polandBotBadges(new PolandBotBadges)
+    , uchatBadges(new UChatBadges)
     , bchatBadges(new BChatBadges)
     , wydiosBadges(new WydiosBadges)
     , sevenOverlayBadges(new SevenOverlayBadges)
@@ -348,6 +350,7 @@ void Application::initialize(Settings &settings, const Paths &paths)
     this->moddexBadges->initialize();
     this->betterinoBadges->initialize();
     this->polandBotBadges->initialize();
+    this->uchatBadges->initialize();
     this->bchatBadges->initialize();
     this->chatleeBadges->initialize();
     this->streamNookBadges->initialize();
@@ -696,6 +699,12 @@ PolandBotBadges *Application::getPolandBotBadges()
 {
     assert(this->polandBotBadges);
     return this->polandBotBadges.get();
+}
+
+UChatBadges *Application::getUChatBadges()
+{
+    assert(this->uchatBadges);
+    return this->uchatBadges.get();
 }
 
 BChatBadges *Application::getBChatBadges()
@@ -1062,6 +1071,7 @@ void Application::stop()
     this->moddexBadges.reset();
     this->betterinoBadges.reset();
     this->polandBotBadges.reset();
+    this->uchatBadges.reset();
     this->bchatBadges.reset();
     this->wydiosBadges.reset();
     this->sevenOverlayBadges.reset();

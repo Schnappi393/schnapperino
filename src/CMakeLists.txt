@@ -549,6 +549,8 @@ set(SOURCE_FILES
         providers/solrino/SolrinoBadges.cpp
         providers/solrino/SolrinoBadges.hpp
         providers/streamnook/StreamNookBadges.cpp
+        providers/uchat/UChatBadges.cpp
+        providers/uchat/UChatBadges.hpp
         providers/wrapped/WrappedStats.cpp
         providers/wrapped/WrappedStats.hpp
         providers/sevenoverlay/SevenOverlayBadges.cpp

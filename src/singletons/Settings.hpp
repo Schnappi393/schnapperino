@@ -653,10 +653,7 @@ public:
     BoolSetting showBadgesModdex = {"/appearance/badges/moddex", true};
     BoolSetting showBadgesBetterino = {"/appearance/badges/betterino", true};
     BoolSetting showBadgesPolandBot = {"/appearance/badges/polandbot", true};
-    /// Local-only filter for the user's own Poland_BOT role badges:
-    /// "" = all owned roles, "none" = hidden, "<slug>" = only that role
-    QStringSetting polandBotOwnBadge = {
-        "/appearance/badges/polandbotOwnSelection", ""};
+    BoolSetting showBadgesUChat = {"/appearance/badges/uchat", true};
     /// Per channel, the emote provider that wins on equal names, as
     /// "<channel>=<provider>" (see util/PreferredEmoteProvider.hpp)
     ChatterinoSetting<std::vector<QString>> preferredEmoteProviderChannels = {

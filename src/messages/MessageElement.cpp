@@ -1062,6 +1062,8 @@ bool isCustomBadgeEnabled(CustomBadgeKind kind)
             return true;
         case CustomBadgeKind::PolandBot:
             return getSettings()->showBadgesPolandBot.getValue();
+        case CustomBadgeKind::UChat:
+            return getSettings()->showBadgesUChat.getValue();
     }
     return true;
 }

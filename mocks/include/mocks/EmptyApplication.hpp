@@ -260,6 +260,12 @@ public:
         return nullptr;
     }
 
+    UChatBadges *getUChatBadges() override
+    {
+        assert(!"getUChatBadges was called without being initialized");
+        return nullptr;
+    }
+
     StreamNookBadges *getStreamNookBadges() override
     {
         assert(!"getStreamNookBadges was called without being initialized");

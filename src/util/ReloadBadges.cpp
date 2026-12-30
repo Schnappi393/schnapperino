@@ -33,6 +33,7 @@
 #include "providers/sevenoverlay/SevenOverlayBadges.hpp"
 #include "providers/solrino/SolrinoBadges.hpp"
 #include "providers/streamnook/StreamNookBadges.hpp"
+#include "providers/uchat/UChatBadges.hpp"
 #include "providers/wydios/WydiosBadges.hpp"
 #include "singletons/Settings.hpp"
 #include "util/PostToThread.hpp"
@@ -475,6 +476,10 @@ void reloadBadgeProviders(const ChannelPtr &channel)
     if (settings->showBadgesPolandBot)
     {
         app->getPolandBotBadges()->reload(report("Poland_BOT badges"));
+    }
+    if (settings->showBadgesUChat)
+    {
+        app->getUChatBadges()->reload(report("UChat badges"));
     }
     if (settings->showBadgesWydios)
     {
