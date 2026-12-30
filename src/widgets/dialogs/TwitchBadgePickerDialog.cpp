@@ -4393,14 +4393,12 @@ void TwitchBadgePickerDialog::refreshStyle()
 
     this->headerTitleLabel_->setFont(
         fonts->getFont(FontStyle::UiMediumBold, rawScale * 1.2F));
-    this->globalTabButton_->setFont(
-        fonts->getFont(FontStyle::UiMedium, effectiveScale));
-    this->channelTabButton_->setFont(
-        fonts->getFont(FontStyle::UiMedium, effectiveScale));
-    this->eventTabButton_->setFont(
-        fonts->getFont(FontStyle::UiMedium, effectiveScale));
-    this->colorTabButton_->setFont(
-        fonts->getFont(FontStyle::UiMedium, effectiveScale));
+    const auto tabFont = fonts->getFont(FontStyle::UiMedium, effectiveScale);
+    for (auto *tabButton :
+         this->findChildren<QPushButton *>("TwitchBadgePickerTab"))
+    {
+        tabButton->setFont(tabFont);
+    }
     if (this->searchInput_ != nullptr)
     {
         this->searchInput_->setFont(
