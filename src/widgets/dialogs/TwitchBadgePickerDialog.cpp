@@ -236,6 +236,8 @@ constexpr auto BETTERINO_CREDENTIAL_PROVIDER = "betterino";
 constexpr QStringView BETTERINO_COOKIE_PREFIX = u"phpsessid:";
 constexpr auto CYEX_GQL_URL = "https://api.cyex.tv/v1/gql";
 constexpr auto CYEX_SITE_URL = "https://cyex.tv";
+constexpr auto CYEX_ACCOUNT_SETTINGS_URL =
+    "https://cyex.tv/settings/account";
 constexpr auto CYEX_CREDENTIAL_PROVIDER = "cyex";
 constexpr QStringView CYEX_COOKIE_PREFIX = u"cookie:";
 constexpr auto TURTEG_API_BASE = "https://turteg-api.xslash.ovh/v1";
@@ -8499,11 +8501,96 @@ QString pickDeckGraphQlSizeUrl(const QJsonArray &images, int targetSize)
     return bestUrl;
 }
 
+struct ParsedCyexCredential {
+    QString token;
+    bool preferCookie = false;
+    bool isDevApiKey = false;
+};
+
+ParsedCyexCredential parseCyexCredential(const QString &raw)
+{
+    ParsedCyexCredential out;
+    auto value = raw.trimmed();
+    if (value.isEmpty() || value.contains(u'\n') || value.contains(u'\r'))
+    {
+        return out;
+    }
+
+    auto stripMatchingQuotes = [](QString &s) {
+        while (s.size() >= 2 &&
+               ((s.front() == u'"' && s.back() == u'"') ||
+                (s.front() == u'\'' && s.back() == u'\'')))
+        {
+            s = s.mid(1, s.size() - 2).trimmed();
+        }
+    };
+
+    stripMatchingQuotes(value);
+
+    if (value.startsWith(CYEX_COOKIE_PREFIX))
+    {
+        out.preferCookie = true;
+        value = value.mid(CYEX_COOKIE_PREFIX.size()).trimmed();
+        stripMatchingQuotes(value);
+    }
+
+    if (value.startsWith(QStringLiteral("Cookie:"), Qt::CaseInsensitive))
+    {
+        out.preferCookie = true;
+        value = value.mid(7).trimmed();
+    }
+    else if (value.startsWith(QStringLiteral("Authorization:"),
+                              Qt::CaseInsensitive))
+    {
+        value = value.mid(14).trimmed();
+    }
+
+    if (value.startsWith(QStringLiteral("Bearer "), Qt::CaseInsensitive))
+    {
+        value = value.mid(7).trimmed();
+        stripMatchingQuotes(value);
+    }
+
+    const auto sessionIdx =
+        value.indexOf(QStringLiteral("cyex_tv_session="), 0,
+                      Qt::CaseInsensitive);
+    if (sessionIdx >= 0)
+    {
+        out.preferCookie = true;
+        value = sanitizeCookieValue(value.mid(sessionIdx),
+                                    QStringLiteral("cyex_tv_session"));
+    }
+    else
+    {
+        stripMatchingQuotes(value);
+    }
+
+    if (value.isEmpty() ||
+        value.compare(QStringLiteral("undefined"), Qt::CaseInsensitive) == 0 ||
+        value.compare(QStringLiteral("null"), Qt::CaseInsensitive) == 0 ||
+        value.compare(QStringLiteral("[object Promise]"),
+                      Qt::CaseInsensitive) == 0)
+    {
+        return {};
+    }
+
+    if (value.startsWith(QStringLiteral("cyex_live_"), Qt::CaseInsensitive))
+    {
+        out.isDevApiKey = true;
+        out.token = value;
+        return out;
+    }
+
+    out.token = value;
+    return out;
+}
+
 }  // namespace
 
-void TwitchBadgePickerDialog::cyexRequest(
+void TwitchBadgePickerDialog::cyexRequestWithToken(
+    const QString &token, bool useCookie, bool allowAuthFallback,
     const QString &query, const QJsonObject &variables,
-    const std::function<void(const QJsonObject &data)> &onData,
+    const std::function<void(const QJsonObject &data, bool usedCookie)> &onData,
     const std::function<void(const QString &error)> &onError)
 {
     const QPointer<TwitchBadgePickerDialog> self = this;
@@ -8513,28 +8600,31 @@ void TwitchBadgePickerDialog::cyexRequest(
                        {QStringLiteral("query"), query},
                        {QStringLiteral("variables"), variables},
                    })
-                   .timeout(15000);
+                   .timeout(15000)
+                   .attribute(QNetworkRequest::CookieLoadControlAttribute,
+                              QNetworkRequest::Manual)
+                   .attribute(QNetworkRequest::CookieSaveControlAttribute,
+                              QNetworkRequest::Manual);
 
-    if (this->cyexToken_.startsWith(CYEX_COOKIE_PREFIX))
+    if (useCookie)
     {
-        const auto cookieVal =
-            this->cyexToken_.mid(CYEX_COOKIE_PREFIX.size());
         req = std::move(req)
-                  .header("Cookie", "cyex_tv_session=" + cookieVal.toUtf8())
-                  .header("Origin", CYEX_SITE_URL)
-                  .attribute(QNetworkRequest::CookieLoadControlAttribute,
-                             QNetworkRequest::Manual)
-                  .attribute(QNetworkRequest::CookieSaveControlAttribute,
-                             QNetworkRequest::Manual);
+                  .header("Cookie", "cyex_tv_session=" + token.toUtf8())
+                  .header("Origin", CYEX_SITE_URL);
     }
     else
     {
         req = std::move(req).header("Authorization",
-                                    "Bearer " + this->cyexToken_.toUtf8());
+                                    "Bearer " + token.toUtf8());
     }
 
+    const auto expiredMsg = QStringLiteral(
+        "Your cyex.tv login expired or was rejected. Connect it again with "
+        "your cyex_tv_session cookie or personal API token.");
+
     std::move(req)
-        .onSuccess([self, onData, onError](const NetworkResult &result) {
+        .onSuccess([self, token, useCookie, allowAuthFallback, query, variables,
+                    onData, onError, expiredMsg](const NetworkResult &result) {
             if (!self)
             {
                 return;
@@ -8550,8 +8640,14 @@ void TwitchBadgePickerDialog::cyexRequest(
                                       .toString();
                 if (code == QStringLiteral("signed_out"))
                 {
-                    onError(QStringLiteral(
-                        "Your cyex.tv login expired. Connect it again."));
+                    if (allowAuthFallback)
+                    {
+                        self->cyexRequestWithToken(token, !useCookie, false,
+                                                   query, variables, onData,
+                                                   onError);
+                        return;
+                    }
+                    onError(expiredMsg);
                     return;
                 }
                 const auto msg =
@@ -8560,21 +8656,27 @@ void TwitchBadgePickerDialog::cyexRequest(
                                       : msg);
                 return;
             }
-            onData(root.value(QStringLiteral("data")).toObject());
+            onData(root.value(QStringLiteral("data")).toObject(), useCookie);
         })
-        .onError([self, onError](const NetworkResult &result) {
+        .onError([self, token, useCookie, allowAuthFallback, query, variables,
+                  onData, onError, expiredMsg](const NetworkResult &result) {
             if (!self)
             {
                 return;
             }
             if (result.status() == 401)
             {
-                onError(QStringLiteral(
-                    "Your cyex.tv login expired. Connect it again."));
+                if (allowAuthFallback)
+                {
+                    self->cyexRequestWithToken(token, !useCookie, false, query,
+                                               variables, onData, onError);
+                    return;
+                }
+                onError(expiredMsg);
                 return;
             }
-            const auto errors =
-                result.parseJson().value(QStringLiteral("errors")).toArray();
+            const auto root = result.parseJson();
+            const auto errors = root.value(QStringLiteral("errors")).toArray();
             if (!errors.isEmpty())
             {
                 const auto msg = errors.first()
@@ -8588,9 +8690,65 @@ void TwitchBadgePickerDialog::cyexRequest(
                     return;
                 }
             }
+            const auto topMsg =
+                root.value(QStringLiteral("message")).toString().trimmed();
+            if (!topMsg.isEmpty())
+            {
+                onError(topMsg);
+                return;
+            }
             onError(result.formatError());
         })
         .execute();
+}
+
+void TwitchBadgePickerDialog::cyexRequest(
+    const QString &query, const QJsonObject &variables,
+    const std::function<void(const QJsonObject &data)> &onData,
+    const std::function<void(const QString &error)> &onError)
+{
+    const auto parsed = parseCyexCredential(this->cyexToken_);
+    if (parsed.isDevApiKey)
+    {
+        onError(QStringLiteral(
+            "Developer API keys (cyex_live_...) are read-only. Disconnect and "
+            "connect with your cyex_tv_session cookie or personal API token "
+            "instead."));
+        return;
+    }
+    if (parsed.token.isEmpty())
+    {
+        onError(QStringLiteral(
+            "Your cyex.tv login is invalid. Disconnect and connect it again."));
+        return;
+    }
+
+    const QPointer<TwitchBadgePickerDialog> self = this;
+    this->cyexRequestWithToken(
+        parsed.token, parsed.preferCookie, true, query, variables,
+        [self, token = parsed.token, onData](const QJsonObject &data,
+                                             bool usedCookie) {
+            if (!self)
+            {
+                return;
+            }
+            const auto canonical =
+                usedCookie ? (CYEX_COOKIE_PREFIX.toString() + token) : token;
+            if (self->cyexToken_ != canonical)
+            {
+                self->cyexToken_ = canonical;
+                const auto account =
+                    getApp()->getAccounts()->twitch.getCurrent();
+                if (account && !account->isAnon())
+                {
+                    Credentials::instance().set(
+                        QString::fromLatin1(CYEX_CREDENTIAL_PROVIDER),
+                        account->getUserId(), canonical);
+                }
+            }
+            onData(data);
+        },
+        onError);
 }
 
 void TwitchBadgePickerDialog::ensureCyexTokenLoaded(
@@ -8648,54 +8806,113 @@ void TwitchBadgePickerDialog::connectCyex()
     const auto pasted = this->askForToken(
         QStringLiteral("cyex.tv"),
         QStringLiteral("copy(await cyextv.token())"),
-        QString::fromLatin1(CYEX_SITE_URL),
+        QString::fromLatin1(CYEX_ACCOUNT_SETTINGS_URL),
         QStringLiteral(
-            "1. Click \"Copy command and open cyex.tv\" and sign in with "
-            "Twitch.\n"
-            "2. Open the browser console (F12), run the copied command "
-            "(copy(await cyextv.token())), and paste the token below.\n"
-            "   (Alternatively, paste cyex_tv_session=<value> from Cookies.)\n\n"
+            "Option 1 (recommended, lasts 30 days):\n"
+            "1. Open cyex.tv and sign in with Twitch.\n"
+            "2. Open DevTools (F12) -> Application/Storage -> Cookies -> "
+            "https://cyex.tv.\n"
+            "3. Copy the value of \"cyex_tv_session\" and paste it below (no "
+            "prefix needed).\n\n"
+            "Option 2 (lasts 3 days):\n"
+            "1. Click \"Copy command and open cyex.tv\" (opens Settings -> "
+            "Account).\n"
+            "2. Copy your personal API token there, or run "
+            "copy(await cyextv.token()) in the browser console (F12).\n"
+            "   (Do not use read-only cyex_live_... developer API keys.)\n\n"
             "It stays on this device and works for both Cyex TV and Cyex "
             "Deck."),
-        QStringLiteral("cyex.tv API token or cyex_tv_session cookie"));
+        QStringLiteral("cyex_tv_session cookie or personal API token"));
     if (!self || !pasted)
     {
         return;
     }
 
-    auto value = pasted->trimmed();
-    if (value.startsWith(QStringLiteral("Bearer "), Qt::CaseInsensitive))
+    const auto parsed = parseCyexCredential(*pasted);
+    if (parsed.isDevApiKey)
     {
-        value = value.mid(7).trimmed();
+        this->setStatus(
+            QStringLiteral(
+                "Developer API keys (cyex_live_...) are read-only. Paste your "
+                "cyex_tv_session cookie or personal API token instead."),
+            true);
+        this->rebuildContent();
+        return;
     }
-    if (value.startsWith(QStringLiteral("cyex_tv_session="),
-                         Qt::CaseInsensitive))
+    if (parsed.token.isEmpty())
     {
-        value = CYEX_COOKIE_PREFIX.toString() +
-                sanitizeCookieValue(value, QStringLiteral("cyex_tv_session"));
-    }
-    if (value.isEmpty() || value == CYEX_COOKIE_PREFIX)
-    {
-        this->setStatus(QStringLiteral("Paste a valid cyex.tv token."), true);
+        this->setStatus(
+            QStringLiteral("Paste a valid cyex_tv_session cookie or personal "
+                           "cyex.tv API token."),
+            true);
         this->rebuildContent();
         return;
     }
 
-    this->cyexToken_ = value;
-    this->cyexTokenRead_ = true;
-    this->cyexTvLoaded_ = false;
-    this->cyexDeckLoaded_ = false;
-    Credentials::instance().set(QString::fromLatin1(CYEX_CREDENTIAL_PROVIDER),
-                                account->getUserId(), value);
-    this->setStatus({});
-    if (this->view_ == View::CyexDeck)
-    {
-        this->loadCyexDeck(true);
-    }
-    else
-    {
-        this->loadCyexTv(true);
-    }
+    const auto userId = account->getUserId();
+    this->cyexTvLoading_ = (this->view_ == View::CyexTv);
+    this->cyexDeckLoading_ = (this->view_ == View::CyexDeck);
+    this->setStatus(QStringLiteral("Verifying cyex.tv login..."));
+    this->rebuildContent();
+
+    this->cyexRequestWithToken(
+        parsed.token, parsed.preferCookie, true,
+        QStringLiteral("query VerifyCyex { me { id } }"), {},
+        [self, userId, token = parsed.token](const QJsonObject &data,
+                                             bool usedCookie) {
+            if (!self)
+            {
+                return;
+            }
+            const auto meId = data.value(QStringLiteral("me"))
+                                  .toObject()
+                                  .value(QStringLiteral("id"))
+                                  .toString()
+                                  .trimmed();
+            if (meId.isEmpty())
+            {
+                self->cyexTvLoading_ = false;
+                self->cyexDeckLoading_ = false;
+                self->setStatus(
+                    QStringLiteral("Could not connect cyex.tv: Unexpected "
+                                   "empty account response."),
+                    true);
+                self->rebuildContent();
+                return;
+            }
+            const auto canonical =
+                usedCookie ? (CYEX_COOKIE_PREFIX.toString() + token) : token;
+            self->cyexTvLoading_ = false;
+            self->cyexDeckLoading_ = false;
+            self->cyexToken_ = canonical;
+            self->cyexTokenRead_ = true;
+            self->cyexTvLoaded_ = false;
+            self->cyexDeckLoaded_ = false;
+            Credentials::instance().set(
+                QString::fromLatin1(CYEX_CREDENTIAL_PROVIDER), userId,
+                canonical);
+            self->setStatus({});
+            if (self->view_ == View::CyexDeck)
+            {
+                self->loadCyexDeck(true);
+            }
+            else
+            {
+                self->loadCyexTv(true);
+            }
+        },
+        [self](const QString &error) {
+            if (!self)
+            {
+                return;
+            }
+            self->cyexTvLoading_ = false;
+            self->cyexDeckLoading_ = false;
+            self->setStatus(
+                QStringLiteral("Could not connect cyex.tv: %1").arg(error),
+                true);
+            self->rebuildContent();
+        });
 }
 
 void TwitchBadgePickerDialog::disconnectCyex()
@@ -8820,8 +9037,11 @@ void TwitchBadgePickerDialog::loadCyexTv(bool force)
 
             self->cyexTvLoading_ = false;
             self->cyexTvLoaded_ = true;
-            self->setStatus({});
-            self->rebuildContent();
+            if (self->view_ == View::CyexTv)
+            {
+                self->setStatus({});
+                self->rebuildContent();
+            }
         },
         [self](const QString &error) {
             if (!self)
@@ -8830,10 +9050,14 @@ void TwitchBadgePickerDialog::loadCyexTv(bool force)
             }
             self->cyexTvLoading_ = false;
             self->cyexTvLoaded_ = false;
-            self->setStatus(
-                QStringLiteral("Could not load cyex.tv badges: %1").arg(error),
-                true);
-            self->rebuildContent();
+            if (self->view_ == View::CyexTv)
+            {
+                self->setStatus(
+                    QStringLiteral("Could not load cyex.tv badges: %1")
+                        .arg(error),
+                    true);
+                self->rebuildContent();
+            }
         });
 }
 
@@ -9180,8 +9404,11 @@ void TwitchBadgePickerDialog::loadCyexDeck(bool force)
                 userId);
             self->cyexDeckLoading_ = false;
             self->cyexDeckLoaded_ = true;
-            self->setStatus({});
-            self->rebuildContent();
+            if (self->view_ == View::CyexDeck)
+            {
+                self->setStatus({});
+                self->rebuildContent();
+            }
         },
         [self](const QString &error) {
             if (!self)
@@ -9190,11 +9417,14 @@ void TwitchBadgePickerDialog::loadCyexDeck(bool force)
             }
             self->cyexDeckLoading_ = false;
             self->cyexDeckLoaded_ = false;
-            self->setStatus(
-                QStringLiteral("Could not load cyex deck badges: %1")
-                    .arg(error),
-                true);
-            self->rebuildContent();
+            if (self->view_ == View::CyexDeck)
+            {
+                self->setStatus(
+                    QStringLiteral("Could not load cyex deck badges: %1")
+                        .arg(error),
+                    true);
+                self->rebuildContent();
+            }
         });
 }
 
@@ -11512,9 +11742,11 @@ std::optional<QString> TwitchBadgePickerDialog::askForToken(
     }
 
     auto token = tokenInput->text().trimmed();
-    if (token.startsWith('"') && token.endsWith('"') && token.size() >= 2)
+    if (token.size() >= 2 &&
+        ((token.startsWith('"') && token.endsWith('"')) ||
+         (token.startsWith('\'') && token.endsWith('\''))))
     {
-        token = token.mid(1, token.size() - 2);
+        token = token.mid(1, token.size() - 2).trimmed();
     }
     if (token.isEmpty())
     {

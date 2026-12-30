@@ -157,6 +157,12 @@ private:
         const QString &query, const QJsonObject &variables,
         const std::function<void(const QJsonObject &data)> &onData,
         const std::function<void(const QString &error)> &onError);
+    void cyexRequestWithToken(
+        const QString &token, bool useCookie, bool allowAuthFallback,
+        const QString &query, const QJsonObject &variables,
+        const std::function<void(const QJsonObject &data, bool usedCookie)>
+            &onData,
+        const std::function<void(const QString &error)> &onError);
     void ensureCyexTokenLoaded(const std::function<void()> &onReady);
     void connectCyex();
     void disconnectCyex();
