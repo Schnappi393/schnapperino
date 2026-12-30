@@ -130,11 +130,14 @@ private:
     void loadBetterino(bool force = false);
     void rebuildBetterino();
     void applyBetterinoSelected(const QJsonObject &selectedObj);
-    void ensureBetterinoSession(
-        const std::function<void(const QString &)> &onToken,
-        const std::function<void(const QString &)> &onError);
+    void connectBetterino();
+    void disconnectBetterino();
+    void fetchBetterinoCsrf(
+        const QString &phpSessionId,
+        const std::function<void(const QString &csrf)> &onSuccess,
+        const std::function<void(const QString &error)> &onError);
     void selectBetterino(const QJsonObject &body, const QString &doneMessage,
-                         bool allowReauth = true);
+                         bool allowRetry = true);
     void loadChatleeBadges(bool force = false);
     void rebuildChatleeBadges();
     /// Makes the Chatlee badge `slug` the one worn; none if empty.
@@ -357,8 +360,9 @@ private:
         int id = 0;
         GqlBadge badge;
     };
-    QString betterinoSessionToken_;
-    QString betterinoSessionUserId_;
+    QString betterinoCredential_;
+    bool betterinoCredentialRead_ = false;
+    QString betterinoCsrf_;
     bool betterinoLoading_ = false;
     bool betterinoLoaded_ = false;
     bool betterinoNoAccount_ = false;
