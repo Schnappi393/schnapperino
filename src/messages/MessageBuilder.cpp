@@ -71,6 +71,7 @@
 #include "providers/cyex/CyexTvBadges.hpp"
 #include "providers/flosschat/FlossChatBadges.hpp"
 #include "providers/thisge/ThisgeBadges.hpp"
+#include "providers/twir/TwirBadges.hpp"
 #include "providers/turtegbot/TurtegBotBadges.hpp"
 #include "providers/uchat/UChatBadges.hpp"
 #include "providers/twitch/UserColor.hpp"
@@ -1797,6 +1798,7 @@ void MessageBuilder::refreshThirdPartyBadges(Message &message,
     builder.appendTurtegBotBadges(message.userID);
     builder.appendFlossChatBadges(message.userID);
     builder.appendThisgeBadges(message.loginName);
+    builder.appendTwirBadges(message.userID);
     builder.appendSevenOverlayBadges(message.userID);
     builder.appendBChatBadges(message.userID);
     builder.appendWydiosBadges(message.userID);
@@ -2735,6 +2737,7 @@ std::pair<MessagePtrMut, HighlightAlert> MessageBuilder::makeIrcMessage(
         builder.appendTurtegBotBadges(userID);
         builder.appendFlossChatBadges(userID);
         builder.appendThisgeBadges(builder->loginName);
+        builder.appendTwirBadges(userID);
         builder.appendSevenOverlayBadges(userID);
         builder.appendBChatBadges(userID);
         builder.appendWydiosBadges(userID);
@@ -4518,6 +4521,21 @@ void MessageBuilder::appendUChatBadges(const QString &userID)
     }
 }
 
+void MessageBuilder::appendTwirBadges(const QString &userID)
+{
+    if (!getSettings()->showBadgesTwir)
+    {
+        return;
+    }
+    for (const auto &badge : getApp()->getTwirBadges()->getBadges(userID))
+    {
+        auto *el =
+            this->emplace<BadgeElement>(badge, MessageElementFlag::BadgeExtra);
+        el->setCustomBadgeKind(CustomBadgeKind::Twir);
+        this->message().externalBadges.emplace_back(badge->name.string);
+    }
+}
+
 void MessageBuilder::appendCyexTvBadges(const QString &userID)
 {
     if (!getSettings()->showBadgesCyexTv)
@@ -5022,6 +5040,7 @@ MessagePtr MessageBuilder::makeSelfBadgePreviewMessage(
     builder.appendTurtegBotBadges(userId);
     builder.appendFlossChatBadges(userId);
     builder.appendThisgeBadges(loginName);
+    builder.appendTwirBadges(userId);
     builder.appendSevenOverlayBadges(userId);
     builder.appendBChatBadges(userId);
     builder.appendWydiosBadges(userId);

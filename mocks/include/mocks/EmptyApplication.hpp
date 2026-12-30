@@ -302,6 +302,12 @@ public:
         return nullptr;
     }
 
+    TwirBadges *getTwirBadges() override
+    {
+        assert(!"getTwirBadges was called without being initialized");
+        return nullptr;
+    }
+
     StreamNookBadges *getStreamNookBadges() override
     {
         assert(!"getStreamNookBadges was called without being initialized");

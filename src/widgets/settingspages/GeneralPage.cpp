@@ -1464,6 +1464,11 @@ void GeneralPage::initLayout(GeneralPageView &layout)
         ->setTooltip("Badges from Thisge (api.thisge.app). Nothing is "
                      "requested while this is off.")
         ->addTo(layout);
+    SettingWidget::checkbox("Twir", s.showBadgesTwir)
+        ->addKeywords({"twir", "twirapp", "badges"})
+        ->setTooltip("Badges from Twir (twir.app/api/v1/public/badges). "
+                     "Nothing is requested while this is off.")
+        ->addTo(layout);
     SettingWidget::checkbox("7Overlay", s.showBadgesSevenOverlay)
         ->addKeywords({"7overlay", "seven overlay"})
         ->setTooltip("The badge a 7Overlay user picked to show, looked up per "

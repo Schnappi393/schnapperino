@@ -23,6 +23,7 @@
 #include "providers/cyex/CyexTvBadges.hpp"
 #include "providers/turtegbot/TurtegBotBadges.hpp"
 #include "providers/thisge/ThisgeBadges.hpp"
+#include "providers/wydios/WydiosBadges.hpp"
 #include "providers/bluzyrino/BluzyrinoBadges.hpp"
 #include "providers/bttv/BttvUsernameEffects.hpp"
 #include "providers/chatlee/ChatleeBadges.hpp"
@@ -248,6 +249,9 @@ constexpr auto THISGE_SITE_URL = "https://thisge.app/customize";
 constexpr auto THISGE_AUTH_ME_URL = "https://api.thisge.app/auth/me";
 constexpr auto THISGE_ORIGIN = "https://thisge.app";
 constexpr auto THISGE_CREDENTIAL_PROVIDER = "thisge";
+constexpr auto WYDIOS_API_BASE = "https://api.wydios.de";
+constexpr auto WYDIOS_DASHBOARD_URL = "https://wydios.de/dashboard";
+constexpr auto WYDIOS_CREDENTIAL_PROVIDER = "wydios";
 
 int scaledSeparatorHeight(float scale)
 {
@@ -2373,6 +2377,7 @@ TwitchBadgePickerDialog::TwitchBadgePickerDialog(TwitchChannel *channel,
     this->turtegBotTabButton_ =
         makeTab(customTabRow, "TurtegBot", View::TurtegBot);
     this->thisgeTabButton_ = makeTab(customTabRow, "Thisge", View::Thisge);
+    this->wydiosTabButton_ = makeTab(customTabRow, "Wydios", View::Wydios);
     tabRows->addLayout(customTabRow);
     this->sevenTvBadgeTabButton_ =
         makeTab(extraTabRow, "7TV Badge", View::SevenTvBadges);
@@ -2945,6 +2950,7 @@ void TwitchBadgePickerDialog::rebuildContent()
         this->view_ != View::CyexDeck &&
         this->view_ != View::TurtegBot &&
         this->view_ != View::Thisge &&
+        this->view_ != View::Wydios &&
         this->view_ != View::Chatlee && this->view_ != View::JilChat &&
         this->view_ != View::Bluzyrino && this->view_ != View::DankChat &&
         this->view_ != View::BadgeHQ && this->view_ != View::SevenOverlay &&
@@ -3001,6 +3007,10 @@ void TwitchBadgePickerDialog::rebuildContent()
     else if (this->view_ == View::Thisge)
     {
         this->rebuildThisge();
+    }
+    else if (this->view_ == View::Wydios)
+    {
+        this->rebuildWydios();
     }
     else if (this->view_ == View::Chatlee)
     {
@@ -3548,6 +3558,7 @@ void TwitchBadgePickerDialog::switchView(View view)
     this->cyexDeckTabButton_->setChecked(view == View::CyexDeck);
     this->turtegBotTabButton_->setChecked(view == View::TurtegBot);
     this->thisgeTabButton_->setChecked(view == View::Thisge);
+    this->wydiosTabButton_->setChecked(view == View::Wydios);
     this->chatleeTabButton_->setChecked(view == View::Chatlee);
     this->jilChatTabButton_->setChecked(view == View::JilChat);
     this->bluzyrinoTabButton_->setChecked(view == View::Bluzyrino);
@@ -3597,6 +3608,10 @@ void TwitchBadgePickerDialog::switchView(View view)
     else if (view == View::Thisge)
     {
         this->loadThisge(false);
+    }
+    else if (view == View::Wydios)
+    {
+        this->loadWydios(false);
     }
     else if (view == View::Chatlee)
     {
@@ -10865,6 +10880,641 @@ void TwitchBadgePickerDialog::selectThisge(const QString &badgeId,
                 QStringLiteral("Could not change Thisge badge: %1").arg(error),
                 true);
             self->rebuildContent();
+        });
+}
+
+namespace {
+
+QString parseWydiosToken(const QString &raw)
+{
+    auto value = raw.trimmed();
+    if (value.isEmpty() || value.contains(u'\n') || value.contains(u'\r'))
+    {
+        return {};
+    }
+
+    auto stripMatchingQuotes = [](QString &s) {
+        while (s.size() >= 2 &&
+               ((s.front() == u'"' && s.back() == u'"') ||
+                (s.front() == u'\'' && s.back() == u'\'')))
+        {
+            s = s.mid(1, s.size() - 2).trimmed();
+        }
+    };
+
+    stripMatchingQuotes(value);
+    if (value.startsWith(QStringLiteral("Authorization:"), Qt::CaseInsensitive))
+    {
+        value = value.mid(14).trimmed();
+    }
+    if (value.startsWith(QStringLiteral("Bearer "), Qt::CaseInsensitive))
+    {
+        value = value.mid(7).trimmed();
+    }
+    stripMatchingQuotes(value);
+
+    if (value.compare(QStringLiteral("undefined"), Qt::CaseInsensitive) == 0 ||
+        value.compare(QStringLiteral("null"), Qt::CaseInsensitive) == 0)
+    {
+        return {};
+    }
+    return value;
+}
+
+}  // namespace
+
+void TwitchBadgePickerDialog::wydiosRequestWithToken(
+    const QString &token, const QString &path,
+    const std::optional<QJsonObject> &patchBody,
+    const std::function<void(const QJsonObject &data)> &onData,
+    const std::function<void(const QString &error)> &onError)
+{
+    const QPointer<TwitchBadgePickerDialog> self = this;
+    auto req =
+        NetworkRequest(QUrl(QString::fromLatin1(WYDIOS_API_BASE) + path),
+                       patchBody ? NetworkRequestType::Patch
+                                 : NetworkRequestType::Get)
+            .header("Authorization", "Bearer " + token.toUtf8())
+            .header("Accept", "application/json")
+            .attribute(QNetworkRequest::CookieLoadControlAttribute,
+                       QNetworkRequest::Manual)
+            .attribute(QNetworkRequest::CookieSaveControlAttribute,
+                       QNetworkRequest::Manual)
+            .timeout(15000);
+    if (patchBody)
+    {
+        req = std::move(req).json(*patchBody);
+    }
+
+    const auto expiredMsg = QStringLiteral(
+        "Your Wydios API token is invalid or expired. Connect it again.");
+
+    std::move(req)
+        .onSuccess([self, onData, onError,
+                    expiredMsg](const NetworkResult &result) {
+            if (!self)
+            {
+                return;
+            }
+            const auto root = result.parseJson();
+            if (root.value(QStringLiteral("error")).toBool())
+            {
+                const auto dataObj = root.value(QStringLiteral("data")).toObject();
+                const auto code =
+                    dataObj.value(QStringLiteral("code")).toString().trimmed();
+                if (code == QStringLiteral("INVALID_TOKEN") ||
+                    code == QStringLiteral("NOT_AUTHENTICATED"))
+                {
+                    onError(expiredMsg);
+                    return;
+                }
+                const auto reason = dataObj.value(QStringLiteral("reason"))
+                                        .toString()
+                                        .trimmed();
+                onError(reason.isEmpty()
+                            ? QStringLiteral("Wydios request failed.")
+                            : reason);
+                return;
+            }
+            onData(root.value(QStringLiteral("data")).toObject());
+        })
+        .onError([self, onError, expiredMsg](const NetworkResult &result) {
+            if (!self)
+            {
+                return;
+            }
+            const auto root = result.parseJson();
+            const auto dataObj = root.value(QStringLiteral("data")).toObject();
+            const auto code =
+                dataObj.value(QStringLiteral("code")).toString().trimmed();
+            if (result.status() == 401 ||
+                code == QStringLiteral("INVALID_TOKEN") ||
+                code == QStringLiteral("NOT_AUTHENTICATED"))
+            {
+                onError(expiredMsg);
+                return;
+            }
+            if (result.status() == 404 &&
+                code == QStringLiteral("USER_NOT_FOUND"))
+            {
+                onError(QStringLiteral(
+                    "No Wydios account linked to your Twitch account. Connect "
+                    "Twitch on wydios.de/dashboard."));
+                return;
+            }
+            const auto reason =
+                dataObj.value(QStringLiteral("reason")).toString().trimmed();
+            onError(reason.isEmpty() ? result.formatError() : reason);
+        })
+        .execute();
+}
+
+void TwitchBadgePickerDialog::wydiosRequest(
+    const QString &path, const std::optional<QJsonObject> &patchBody,
+    const std::function<void(const QJsonObject &data)> &onData,
+    const std::function<void(const QString &error)> &onError)
+{
+    this->wydiosRequestWithToken(this->wydiosToken_, path, patchBody, onData,
+                                 onError);
+}
+
+void TwitchBadgePickerDialog::connectWydios()
+{
+    const auto account = getApp()->getAccounts()->twitch.getCurrent();
+    if (!account || account->isAnon())
+    {
+        this->setStatus(QStringLiteral("Log in with Twitch to connect Wydios."),
+                        true);
+        this->rebuildContent();
+        return;
+    }
+
+    const QPointer<TwitchBadgePickerDialog> self = this;
+    const auto pasted = this->askForToken(
+        QStringLiteral("Wydios"), {}, QString::fromLatin1(WYDIOS_DASHBOARD_URL),
+        QStringLiteral(
+            "1. Click \"Open Wydios\" (opens wydios.de/dashboard) and sign in. "
+            "Make sure Twitch is linked under Connected Accounts.\n"
+            "2. Scroll to API ACCESS -> Create an API Token and click Create "
+            "Token.\n"
+            "3. Copy the token and paste it below.\n\n"
+            "It stays on this device."),
+        QStringLiteral("Wydios API token"));
+    if (!self || !pasted)
+    {
+        return;
+    }
+
+    const auto token = parseWydiosToken(*pasted);
+    if (token.isEmpty())
+    {
+        this->setStatus(QStringLiteral("Paste a valid Wydios API token."),
+                        true);
+        this->rebuildContent();
+        return;
+    }
+
+    const auto userId = account->getUserId();
+    this->wydiosLoading_ = true;
+    this->setStatus(QStringLiteral("Verifying Wydios login..."));
+    this->rebuildContent();
+
+    this->wydiosRequestWithToken(
+        token, QStringLiteral("/auth/session"), std::nullopt,
+        [self, userId, token](const QJsonObject &data) {
+            if (!self)
+            {
+                return;
+            }
+            if (!data.value(QStringLiteral("authenticated")).toBool() ||
+                !data.value(QStringLiteral("user")).isObject())
+            {
+                self->wydiosLoading_ = false;
+                if (self->view_ == View::Wydios)
+                {
+                    self->setStatus(
+                        QStringLiteral("Could not connect Wydios: Invalid or "
+                                       "expired API token."),
+                        true);
+                    self->rebuildContent();
+                }
+                return;
+            }
+            self->wydiosLoading_ = false;
+            self->wydiosToken_ = token;
+            self->wydiosTokenRead_ = true;
+            self->wydiosLoaded_ = false;
+            Credentials::instance().set(
+                QString::fromLatin1(WYDIOS_CREDENTIAL_PROVIDER), userId, token);
+            if (self->view_ == View::Wydios)
+            {
+                self->setStatus({});
+            }
+            self->loadWydios(true);
+        },
+        [self](const QString &error) {
+            if (!self)
+            {
+                return;
+            }
+            self->wydiosLoading_ = false;
+            if (self->view_ == View::Wydios)
+            {
+                self->setStatus(
+                    QStringLiteral("Could not connect Wydios: %1").arg(error),
+                    true);
+                self->rebuildContent();
+            }
+        });
+}
+
+void TwitchBadgePickerDialog::disconnectWydios()
+{
+    const auto account = getApp()->getAccounts()->twitch.getCurrent();
+    if (account && !account->isAnon())
+    {
+        Credentials::instance().erase(
+            QString::fromLatin1(WYDIOS_CREDENTIAL_PROVIDER),
+            account->getUserId());
+    }
+    this->wydiosToken_.clear();
+    this->wydiosLoaded_ = false;
+    this->wydiosBadges_.clear();
+    this->wydiosSelected_ = 0;
+    this->setStatus({});
+    this->rebuildContent();
+}
+
+void TwitchBadgePickerDialog::loadWydios(bool force)
+{
+    if (this->wydiosLoading_ || (this->wydiosLoaded_ && !force))
+    {
+        return;
+    }
+
+    const auto account = getApp()->getAccounts()->twitch.getCurrent();
+    if (!account || account->isAnon())
+    {
+        this->setStatus(QStringLiteral("Log in with Twitch to connect Wydios."),
+                        true);
+        this->rebuildContent();
+        return;
+    }
+
+    if (!this->wydiosTokenRead_)
+    {
+        this->wydiosLoading_ = true;
+        this->setStatus(QStringLiteral("Loading Wydios..."));
+        this->rebuildContent();
+        const QPointer<TwitchBadgePickerDialog> self = this;
+        Credentials::instance().get(
+            QString::fromLatin1(WYDIOS_CREDENTIAL_PROVIDER),
+            account->getUserId(), this, [self](const QString &token) {
+                if (!self)
+                {
+                    return;
+                }
+                self->wydiosTokenRead_ = true;
+                self->wydiosToken_ = token;
+                self->wydiosLoading_ = false;
+                if (self->view_ == View::Wydios)
+                {
+                    self->setStatus({});
+                }
+                self->loadWydios(true);
+            });
+        return;
+    }
+
+    if (this->wydiosToken_.isEmpty())
+    {
+        this->rebuildContent();
+        return;
+    }
+
+    const auto userId = account->getUserId();
+    this->wydiosLoading_ = true;
+    this->setStatus(QStringLiteral("Loading Wydios badges..."));
+    this->rebuildContent();
+
+    const QPointer<TwitchBadgePickerDialog> self = this;
+    this->wydiosRequest(
+        QStringLiteral("/user/cosmetics?platform=twitch&id=%1").arg(userId),
+        std::nullopt,
+        [self, userId](const QJsonObject &data) {
+            if (!self)
+            {
+                return;
+            }
+            self->wydiosSelected_ =
+                data.value(QStringLiteral("activeBadgeId")).toInt(0);
+            self->wydiosBadges_.clear();
+
+            QJsonObject selectedRaw;
+            for (const auto &val :
+                 data.value(QStringLiteral("badges")).toArray())
+            {
+                if (!val.isObject())
+                {
+                    continue;
+                }
+                const auto obj = val.toObject();
+                const int id = obj.value(QStringLiteral("id")).toInt(0);
+                if (id <= 0)
+                {
+                    continue;
+                }
+                const auto urls = obj.value(QStringLiteral("urls")).toObject();
+                const auto img1 =
+                    urls.value(QStringLiteral("18")).toString().trimmed();
+                if (img1.isEmpty())
+                {
+                    continue;
+                }
+                const auto img2 =
+                    urls.value(QStringLiteral("36")).toString().trimmed();
+                const auto img4 =
+                    urls.value(QStringLiteral("72")).toString().trimmed();
+                auto name = obj.value(QStringLiteral("name")).toString().trimmed();
+                if (name.isEmpty())
+                {
+                    name = obj.value(QStringLiteral("slug")).toString().trimmed();
+                }
+                if (name.isEmpty())
+                {
+                    name = QString::number(id);
+                }
+                if (id == self->wydiosSelected_)
+                {
+                    selectedRaw = obj;
+                }
+                self->wydiosBadges_.push_back({
+                    .id = id,
+                    .badge = makeSimpleGqlBadge(QString::number(id), name, img1,
+                                                img2, img4),
+                    .rawBadge = obj,
+                });
+            }
+
+            if (auto *provider = getApp()->getWydiosBadges())
+            {
+                provider->setUserBadge(
+                    userId, !selectedRaw.isEmpty()
+                                ? WydiosBadges::makeBadgeFromJson(selectedRaw)
+                                : nullptr);
+            }
+
+            self->wydiosLoading_ = false;
+            self->wydiosLoaded_ = true;
+            if (self->view_ == View::Wydios)
+            {
+                self->setStatus({});
+                self->rebuildContent();
+                self->updatePreview();
+            }
+        },
+        [self](const QString &error) {
+            if (!self)
+            {
+                return;
+            }
+            self->wydiosLoading_ = false;
+            self->wydiosLoaded_ = false;
+            if (self->view_ == View::Wydios)
+            {
+                self->setStatus(
+                    QStringLiteral("Could not load Wydios badges: %1")
+                        .arg(error),
+                    true);
+                self->rebuildContent();
+            }
+        });
+}
+
+void TwitchBadgePickerDialog::rebuildWydios()
+{
+    const bool connected = !this->wydiosToken_.isEmpty();
+
+    auto *headerRow = new QWidget(this->contentWidget_);
+    auto *header = new QHBoxLayout(headerRow);
+    header->setContentsMargins(0, 0, 0, 0);
+    auto *texts = new QVBoxLayout();
+    texts->setSpacing(0);
+    auto *title = new QLabel(QStringLiteral("Wydios badges"),
+                             this->contentWidget_);
+    title->setObjectName("TwitchBadgePickerSectionLabel");
+    texts->addWidget(title);
+    auto *hint = new QLabel(
+        connected ? QStringLiteral("Click a badge to wear it in chat.")
+                  : QStringLiteral("Connect Wydios to choose your badge."),
+        this->contentWidget_);
+    hint->setWordWrap(true);
+    texts->addWidget(hint);
+    header->addLayout(texts, 1);
+
+    auto *connectButton =
+        new QPushButton(connected ? "Disconnect" : "Connect", headerRow);
+    connectButton->setCursor(Qt::PointingHandCursor);
+    connectButton->setEnabled(!this->wydiosLoading_ && !this->actionInFlight_);
+    QObject::connect(connectButton, &QPushButton::clicked, this,
+                     [this, connected] {
+                         QTimer::singleShot(0, this, [this, connected] {
+                             if (connected)
+                             {
+                                 this->disconnectWydios();
+                             }
+                             else
+                             {
+                                 this->connectWydios();
+                             }
+                         });
+                     });
+    header->addWidget(connectButton, 0, Qt::AlignTop);
+    this->contentLayout_->addWidget(headerRow);
+
+    if (!connected || this->wydiosLoading_ || !this->wydiosLoaded_)
+    {
+        return;
+    }
+
+    if (this->wydiosBadges_.isEmpty())
+    {
+        this->contentLayout_->addWidget(makeEmptyListLabel(
+            QStringLiteral("You don't have any Wydios badges yet."),
+            this->contentWidget_));
+        return;
+    }
+
+    const auto needle = this->searchQuery_.trimmed();
+    const int gridColumns = this->badgeGridColumns();
+    auto *gridWidget = new QWidget(this->contentWidget_);
+    auto *grid = new QGridLayout(gridWidget);
+    grid->setContentsMargins(0, 0, 0, 0);
+    grid->setSpacing(BADGE_GRID_SPACING);
+
+    int row = 0;
+    int col = 0;
+    const auto next = [&] {
+        if (++col >= gridColumns)
+        {
+            col = 0;
+            ++row;
+        }
+    };
+
+    if (needle.isEmpty())
+    {
+        auto *noBadgeTile = new NoBadgeTileButton(gridWidget);
+        noBadgeTile->setToolTip(QStringLiteral("No Wydios badge"));
+        noBadgeTile->setEnabled(!this->actionInFlight_);
+        noBadgeTile->setSelected(this->wydiosSelected_ <= 0);
+        QObject::connect(noBadgeTile, &QPushButton::clicked, this, [this] {
+            this->selectWydios(0, QStringLiteral("none"), {});
+        });
+        grid->addWidget(noBadgeTile, row, col);
+        next();
+    }
+
+    int shown = 0;
+    for (const auto &opt : std::as_const(this->wydiosBadges_))
+    {
+        if (!badgeMatchesSearch(opt.badge, needle))
+        {
+            continue;
+        }
+        auto *tile = new BadgeTileButton(opt.badge, gridWidget);
+        const auto desc = opt.rawBadge.value(QStringLiteral("description"))
+                              .toString()
+                              .trimmed();
+        if (!desc.isEmpty())
+        {
+            tile->setToolTip(
+                QStringLiteral("%1\n%2").arg(opt.badge.title, desc));
+        }
+        tile->setSelected(this->wydiosSelected_ == opt.id);
+        tile->setEnabled(!this->actionInFlight_);
+        QObject::connect(tile, &QPushButton::clicked, this, [this, opt] {
+            this->selectWydios(opt.id, opt.badge.title, opt.rawBadge);
+        });
+        grid->addWidget(tile, row, col);
+        ++shown;
+        next();
+    }
+
+    if (shown == 0 && !needle.isEmpty())
+    {
+        gridWidget->deleteLater();
+        this->contentLayout_->addWidget(makeEmptyListLabel(
+            QStringLiteral("No matching badges."), this->contentWidget_));
+        return;
+    }
+
+    this->contentLayout_->addWidget(gridWidget);
+}
+
+void TwitchBadgePickerDialog::selectWydios(int badgeId, const QString &title,
+                                           const QJsonObject &rawBadge)
+{
+    if (this->actionInFlight_)
+    {
+        return;
+    }
+    const auto account = getApp()->getAccounts()->twitch.getCurrent();
+    if (!account || account->isAnon())
+    {
+        return;
+    }
+
+    const auto userId = account->getUserId();
+    const int prev = this->wydiosSelected_;
+    QJsonObject prevRaw;
+    if (prev > 0)
+    {
+        for (const auto &opt : std::as_const(this->wydiosBadges_))
+        {
+            if (opt.id == prev)
+            {
+                prevRaw = opt.rawBadge;
+                break;
+            }
+        }
+    }
+
+    this->wydiosSelected_ = badgeId;
+    if (auto *provider = getApp()->getWydiosBadges())
+    {
+        provider->setUserBadge(
+            userId,
+            badgeId > 0 && !rawBadge.isEmpty()
+                ? WydiosBadges::makeBadgeFromJson(rawBadge)
+                : nullptr);
+    }
+    this->actionInFlight_ = true;
+    this->setStatus(QStringLiteral("Updating Wydios badge..."));
+    this->rebuildContent();
+    this->updatePreview();
+
+    const QPointer<TwitchBadgePickerDialog> self = this;
+    const QJsonObject body{
+        {QStringLiteral("badge_id"),
+         badgeId > 0 ? QJsonValue(badgeId) : QJsonValue(QJsonValue::Null)},
+    };
+
+    this->wydiosRequest(
+        QStringLiteral("/user/cosmetics"), body,
+        [self, userId, badgeId, title, rawBadge](const QJsonObject &data) {
+            if (!self)
+            {
+                return;
+            }
+            const int activeId =
+                data.value(QStringLiteral("activeBadgeId")).toInt(0);
+            self->wydiosSelected_ = activeId;
+
+            QJsonObject activeRaw;
+            if (activeId > 0)
+            {
+                for (const auto &val :
+                     data.value(QStringLiteral("badges")).toArray())
+                {
+                    if (!val.isObject())
+                    {
+                        continue;
+                    }
+                    const auto obj = val.toObject();
+                    if (obj.value(QStringLiteral("id")).toInt(0) == activeId)
+                    {
+                        activeRaw = obj;
+                        break;
+                    }
+                }
+                if (activeRaw.isEmpty() && activeId == badgeId)
+                {
+                    activeRaw = rawBadge;
+                }
+            }
+
+            if (auto *provider = getApp()->getWydiosBadges())
+            {
+                provider->setUserBadge(
+                    userId,
+                    !activeRaw.isEmpty()
+                        ? WydiosBadges::makeBadgeFromJson(activeRaw)
+                        : nullptr);
+            }
+
+            self->actionInFlight_ = false;
+            self->setStatus({});
+            if (self->channel_ != nullptr)
+            {
+                self->channel_->addSystemMessage(
+                    activeId <= 0
+                        ? QStringLiteral("Wydios badge hidden.")
+                        : QStringLiteral("Wydios badge set to: %1").arg(title));
+            }
+            self->rebuildContent();
+            self->updatePreview();
+        },
+        [self, userId, prev, prevRaw](const QString &error) {
+            if (!self)
+            {
+                return;
+            }
+            self->actionInFlight_ = false;
+            self->wydiosSelected_ = prev;
+            if (auto *provider = getApp()->getWydiosBadges())
+            {
+                provider->setUserBadge(
+                    userId,
+                    prev > 0 && !prevRaw.isEmpty()
+                        ? WydiosBadges::makeBadgeFromJson(prevRaw)
+                        : nullptr);
+            }
+            self->setStatus(
+                QStringLiteral("Could not change Wydios badge: %1").arg(error),
+                true);
+            self->rebuildContent();
+            self->updatePreview();
         });
 }
 

@@ -660,6 +660,7 @@ public:
     BoolSetting showBadgesTurtegBot = {"/appearance/badges/turtegbot", true};
     BoolSetting showBadgesFlossChat = {"/appearance/badges/flosschat", true};
     BoolSetting showBadgesThisge = {"/appearance/badges/thisge", true};
+    BoolSetting showBadgesTwir = {"/appearance/badges/twir", true};
     IntSetting badgePickerWidth = {"/misc/badgePickerWidth", 0};
     IntSetting badgePickerHeight = {"/misc/badgePickerHeight", 0};
     /// Per channel, the emote provider that wins on equal names, as

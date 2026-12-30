@@ -559,6 +559,8 @@ set(SOURCE_FILES
         providers/flosschat/FlossChatBadges.hpp
         providers/thisge/ThisgeBadges.cpp
         providers/thisge/ThisgeBadges.hpp
+        providers/twir/TwirBadges.cpp
+        providers/twir/TwirBadges.hpp
         providers/turtegbot/TurtegBotBadges.cpp
         providers/turtegbot/TurtegBotBadges.hpp
         providers/uchat/UChatBadges.cpp

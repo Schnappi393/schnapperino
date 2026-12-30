@@ -9,6 +9,8 @@
 #include "common/QLogging.hpp"
 #include "messages/Emote.hpp"
 #include "messages/Image.hpp"
+#include "singletons/Settings.hpp"
+#include "singletons/WindowManager.hpp"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -16,15 +18,37 @@
 #include <QUrl>
 
 #include <algorithm>
+#include <chrono>
 #include <mutex>
 
 namespace chatterino {
+
+using namespace std::chrono_literals;
+
 namespace {
 
 static QUrl url("https://api.wydios.de/badges?platform=twitch");
 
 constexpr qsizetype MAX_PAYLOAD_SIZE = 1LL * 1024 * 1024;
-constexpr int REFRESH_INTERVAL = 60 * 60 * 1000;
+constexpr int REFRESH_INTERVAL = 10 * 60 * 1000;
+constexpr auto LOCAL_OVERRIDE_TTL = 10min;
+
+bool sameBadgeIds(const std::vector<std::shared_ptr<const Emote>> &a,
+                  const std::vector<std::shared_ptr<const Emote>> &b)
+{
+    if (a.size() != b.size())
+    {
+        return false;
+    }
+    for (std::size_t i = 0; i < a.size(); ++i)
+    {
+        if (!a[i] || !b[i] || a[i]->id.string != b[i]->id.string)
+        {
+            return false;
+        }
+    }
+    return true;
+}
 
 bool validUserId(const QString &id)
 {
@@ -78,6 +102,12 @@ std::shared_ptr<const Emote> makeBadge(const QJsonObject &object)
 
 }  // namespace
 
+std::shared_ptr<const Emote> WydiosBadges::makeBadgeFromJson(
+    const QJsonObject &object)
+{
+    return makeBadge(object);
+}
+
 void WydiosBadges::initialize()
 {
     this->refreshTimer_.setInterval(REFRESH_INTERVAL);
@@ -94,6 +124,10 @@ void WydiosBadges::initialize()
 
 void WydiosBadges::reload()
 {
+    {
+        std::unique_lock lock(this->mutex_);
+        this->localOverrides_.clear();
+    }
     this->requestBadges();
 }
 
@@ -102,7 +136,7 @@ std::vector<std::shared_ptr<const Emote>> WydiosBadges::getBadges(
 {
     const auto id = userID.string;
 
-    if (!validUserId(id))
+    if (!getSettings()->showBadgesWydios || !validUserId(id))
     {
         return {};
     }
@@ -117,6 +151,40 @@ std::vector<std::shared_ptr<const Emote>> WydiosBadges::getBadges(
     }
 
     return found.value();
+}
+
+void WydiosBadges::setUserBadge(const QString &userID,
+                                std::shared_ptr<const Emote> badge)
+{
+    if (!validUserId(userID))
+    {
+        return;
+    }
+
+    std::vector<std::shared_ptr<const Emote>> list;
+    if (badge)
+    {
+        list.push_back(std::move(badge));
+    }
+
+    {
+        std::unique_lock lock(this->mutex_);
+        this->localOverrides_[userID] = LocalOverride{
+            .badges = list,
+            .expiresAt = std::chrono::steady_clock::now() + LOCAL_OVERRIDE_TTL,
+        };
+        if (list.empty())
+        {
+            this->users_.remove(userID);
+        }
+        else
+        {
+            this->users_[userID] = std::move(list);
+        }
+    }
+
+    WindowManager::notifyBadgesUpdated(userID);
+    this->badgesUpdated.invoke();
 }
 
 bool WydiosBadges::applyPayload(const QByteArray &payload)
@@ -197,14 +265,43 @@ bool WydiosBadges::applyPayload(const QByteArray &payload)
         }
     }
 
-    qCDebug(chatterinoApp)
-        << "[Wydios] Loaded badges for"
-        << users.size() << "users";
-
+    const auto now = std::chrono::steady_clock::now();
     {
         std::unique_lock lock(this->mutex_);
+        for (auto it = this->localOverrides_.begin();
+             it != this->localOverrides_.end();)
+        {
+            if (now >= it->second.expiresAt)
+            {
+                it = this->localOverrides_.erase(it);
+                continue;
+            }
+            const auto srvIt = users.constFind(it->first);
+            const bool matchesServer =
+                (srvIt == users.cend() && it->second.badges.empty()) ||
+                (srvIt != users.cend() &&
+                 sameBadgeIds(srvIt.value(), it->second.badges));
+            if (matchesServer)
+            {
+                it = this->localOverrides_.erase(it);
+                continue;
+            }
+            if (it->second.badges.empty())
+            {
+                users.remove(it->first);
+            }
+            else
+            {
+                users[it->first] = it->second.badges;
+            }
+            ++it;
+        }
         this->users_.swap(users);
     }
+
+    qCDebug(chatterinoApp)
+        << "[Wydios] Loaded badges for"
+        << this->users_.size() << "users";
 
     return true;
 }
@@ -234,6 +331,7 @@ void WydiosBadges::requestBadges()
                 return;
             }
 
+            WindowManager::notifyBadgesUpdated();
             this->badgesUpdated.invoke();
         })
         .onError([](const NetworkResult &result) {

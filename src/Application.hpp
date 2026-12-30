@@ -74,6 +74,7 @@ class ChattyBadges;
 class TurtegBotBadges;
 class FlossChatBadges;
 class ThisgeBadges;
+class TwirBadges;
 class BChatBadges;
 class WydiosBadges;
 class SevenOverlayBadges;
@@ -159,6 +160,7 @@ public:
     virtual TurtegBotBadges *getTurtegBotBadges() = 0;
     virtual FlossChatBadges *getFlossChatBadges() = 0;
     virtual ThisgeBadges *getThisgeBadges() = 0;
+    virtual TwirBadges *getTwirBadges() = 0;
     virtual BChatBadges *getBChatBadges() = 0;
     virtual WydiosBadges *getWydiosBadges() = 0;
     virtual SevenOverlayBadges *getSevenOverlayBadges() = 0;
@@ -283,6 +285,7 @@ private:
     std::unique_ptr<TurtegBotBadges> turtegBotBadges;
     std::unique_ptr<FlossChatBadges> flossChatBadges;
     std::unique_ptr<ThisgeBadges> thisgeBadges;
+    std::unique_ptr<TwirBadges> twirBadges;
     std::unique_ptr<BChatBadges> bchatBadges;
     std::unique_ptr<WydiosBadges> wydiosBadges;
     std::unique_ptr<SevenOverlayBadges> sevenOverlayBadges;
@@ -369,6 +372,7 @@ public:
     TurtegBotBadges *getTurtegBotBadges() override;
     FlossChatBadges *getFlossChatBadges() override;
     ThisgeBadges *getThisgeBadges() override;
+    TwirBadges *getTwirBadges() override;
     BChatBadges *getBChatBadges() override;
     WydiosBadges *getWydiosBadges() override;
     SevenOverlayBadges *getSevenOverlayBadges() override;

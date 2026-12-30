@@ -1076,6 +1076,8 @@ bool isCustomBadgeEnabled(CustomBadgeKind kind)
             return getSettings()->showBadgesFlossChat.getValue();
         case CustomBadgeKind::Thisge:
             return getSettings()->showBadgesThisge.getValue();
+        case CustomBadgeKind::Twir:
+            return getSettings()->showBadgesTwir.getValue();
     }
     return true;
 }

@@ -84,6 +84,7 @@ private:
         CyexDeck,
         TurtegBot,
         Thisge,
+        Wydios,
         Chatlee,
         JilChat,
         Bluzyrino,
@@ -200,6 +201,21 @@ private:
     void rebuildThisge();
     void selectThisge(const QString &badgeId, const QString &name,
                       const QString &imageUrl);
+    void wydiosRequest(
+        const QString &path, const std::optional<QJsonObject> &patchBody,
+        const std::function<void(const QJsonObject &data)> &onData,
+        const std::function<void(const QString &error)> &onError);
+    void wydiosRequestWithToken(
+        const QString &token, const QString &path,
+        const std::optional<QJsonObject> &patchBody,
+        const std::function<void(const QJsonObject &data)> &onData,
+        const std::function<void(const QString &error)> &onError);
+    void connectWydios();
+    void disconnectWydios();
+    void loadWydios(bool force = false);
+    void rebuildWydios();
+    void selectWydios(int badgeId, const QString &title,
+                      const QJsonObject &rawBadge);
     void loadChatleeBadges(bool force = false);
     void rebuildChatleeBadges();
     /// Makes the Chatlee badge `slug` the one worn; none if empty.
@@ -332,6 +348,7 @@ private:
     QPushButton *cyexDeckTabButton_{};
     QPushButton *turtegBotTabButton_{};
     QPushButton *thisgeTabButton_{};
+    QPushButton *wydiosTabButton_{};
     QPushButton *chatleeTabButton_{};
     QPushButton *jilChatTabButton_{};
     QPushButton *bluzyrinoTabButton_{};
@@ -502,6 +519,18 @@ private:
     bool thisgeLoaded_ = false;
     QVector<ThisgeBadgeOption> thisgeBadges_;
     QString thisgeSelected_;
+
+    struct WydiosBadgeOption {
+        int id = 0;
+        GqlBadge badge;
+        QJsonObject rawBadge;
+    };
+    QString wydiosToken_;
+    bool wydiosTokenRead_ = false;
+    bool wydiosLoading_ = false;
+    bool wydiosLoaded_ = false;
+    QVector<WydiosBadgeOption> wydiosBadges_;
+    int wydiosSelected_ = 0;
 
     /// The Chatlee badges the user owns. `badge.id` is the slug.
     QVector<MoltorinoBadgeOption> chatleeBadges_;
