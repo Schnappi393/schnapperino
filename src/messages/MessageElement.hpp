@@ -119,6 +119,9 @@ enum class MessageElementFlag : uint64_t {
     BadgeSevenOverlay = (1ULL << 60),
     BadgeSatorino = (1ULL << 10),
     BadgeModdex = (1ULL << 63),
+    // (1ULL << 29) reclaimed from unused LowercaseLinks for extensible
+    // third-party badges (paired with CustomBadgeKind on BadgeElement)
+    BadgeExtra = (1ULL << 29),
 
     Badges = BadgeGlobalAuthority | BadgePredictions | BadgeChannelAuthority |
         BadgeSubscription | BadgeVanity | BadgeChatterino | BadgeSevenTV |
@@ -128,7 +131,7 @@ enum class MessageElementFlag : uint64_t {
         BadgeBluzyrino | BadgeBadgeHQ | BadgeLimerino | BadgeJiltv |
         BadgeStreamNook | BadgeSolrino | BadgeWydios | BadgeChatlee |
         BadgeEnhancer | BadgeBChat | BadgeSevenOverlay | BadgeSatorino |
-        BadgeModdex,
+        BadgeModdex | BadgeExtra,
 
     ChannelName = (1ULL << 20),
 
@@ -151,8 +154,7 @@ enum class MessageElementFlag : uint64_t {
 
     RepeatedMessageCounter = (1ULL << 28),
 
-    // used to check if links should be lowercased
-    LowercaseLinks = (1ULL << 29),
+    // (1ULL << 29) is occupied by BadgeExtra
     /// Not part of the message's text, so matches aren't looked for in it
     IgnoreExactMatch = (1ULL << 30),
     /// Only shown while the message is selected in the AutoMod queue
@@ -191,6 +193,11 @@ enum class MessageElementFlag : uint64_t {
         BitsAmount | Text | AlwaysShow,
 };
 using MessageElementFlags = FlagsEnum<MessageElementFlag>;
+
+enum class CustomBadgeKind : uint8_t {
+    None = 0,
+    PolandBot = 1,
+};
 
 class MessageElement
 {
@@ -716,6 +723,9 @@ public:
     std::optional<QString> twitchBadgeSlug() const;
     std::optional<QString> twitchBadgeVersion() const;
 
+    void setCustomBadgeKind(CustomBadgeKind kind);
+    CustomBadgeKind customBadgeKind() const;
+
     std::unique_ptr<MessageElement> clone() const override;
 
     QJsonObject toJson() const override;
@@ -727,6 +737,7 @@ protected:
     EmotePtr emote_;
     std::optional<QString> twitchBadgeSlug_;
     std::optional<QString> twitchBadgeVersion_;
+    CustomBadgeKind customBadgeKind_ = CustomBadgeKind::None;
 };
 
 class ModBadgeElement : public BadgeElement

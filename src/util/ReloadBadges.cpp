@@ -28,6 +28,7 @@
 #include "providers/limerino/LimerinoBadges.hpp"
 #include "providers/moddex/ModdexBadges.hpp"
 #include "providers/moltorino/MoltorinoSupporterBadges.hpp"
+#include "providers/polandbot/PolandBotBadges.hpp"
 #include "providers/satorino/SatorinoBadges.hpp"
 #include "providers/sevenoverlay/SevenOverlayBadges.hpp"
 #include "providers/solrino/SolrinoBadges.hpp"
@@ -470,6 +471,10 @@ void reloadBadgeProviders(const ChannelPtr &channel)
     if (settings->showBadgesBetterino)
     {
         app->getBetterinoBadges()->reload(report("Betterino badges"));
+    }
+    if (settings->showBadgesPolandBot)
+    {
+        app->getPolandBotBadges()->reload(report("Poland_BOT badges"));
     }
     if (settings->showBadgesWydios)
     {

@@ -123,6 +123,7 @@ MessageElementFlags pinnedMessageFlags()
     setPinnedBadgeFlag(flags, wordFlags, MessageElementFlag::BadgeSatorino);
     setPinnedBadgeFlag(flags, wordFlags, MessageElementFlag::BadgeModdex);
     setPinnedBadgeFlag(flags, wordFlags, MessageElementFlag::BadgeBetterino);
+    setPinnedBadgeFlag(flags, wordFlags, MessageElementFlag::BadgeExtra);
     setPinnedBadgeFlag(flags, wordFlags, MessageElementFlag::BadgeSevenOverlay);
     setPinnedBadgeFlag(flags, wordFlags, MessageElementFlag::BadgeBChat);
     setPinnedBadgeFlag(flags, wordFlags, MessageElementFlag::BadgeWydios);

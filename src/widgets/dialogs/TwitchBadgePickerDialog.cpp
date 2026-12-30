@@ -27,6 +27,7 @@
 #include "providers/jiltv/JiltvAuth.hpp"
 #include "providers/moltorino/MoltorinoAuth.hpp"
 #include "providers/moltorino/MoltorinoSupporterBadges.hpp"
+#include "providers/polandbot/PolandBotBadges.hpp"
 #include "providers/satorino/SatorinoBadges.hpp"
 #include "providers/sevenoverlay/SevenOverlayBadges.hpp"
 #include "providers/seventv/paints/Paint.hpp"
@@ -2336,6 +2337,8 @@ TwitchBadgePickerDialog::TwitchBadgePickerDialog(TwitchChannel *channel,
     tabRows->insertLayout(1, jiltvTabRow);
     this->betterinoTabButton_ =
         makeTab(extraTabRow, "Betterino", View::Betterino);
+    this->polandBotTabButton_ =
+        makeTab(extraTabRow, "Poland_BOT", View::PolandBot);
     this->sevenTvBadgeTabButton_ =
         makeTab(extraTabRow, "7TV Badge", View::SevenTvBadges);
     extraTabRow->addWidget(this->colorTabButton_, 1);
@@ -2586,6 +2589,7 @@ void TwitchBadgePickerDialog::rebuildContent()
         this->view_ != View::Moltorino && this->view_ != View::Solrino &&
         this->view_ != View::Satorino &&
         this->view_ != View::Betterino &&
+        this->view_ != View::PolandBot &&
         this->view_ != View::Chatlee && this->view_ != View::JilChat &&
         this->view_ != View::Bluzyrino && this->view_ != View::DankChat &&
         this->view_ != View::BadgeHQ && this->view_ != View::SevenOverlay &&
@@ -2626,6 +2630,10 @@ void TwitchBadgePickerDialog::rebuildContent()
     else if (this->view_ == View::Betterino)
     {
         this->rebuildBetterino();
+    }
+    else if (this->view_ == View::PolandBot)
+    {
+        this->rebuildPolandBot();
     }
     else if (this->view_ == View::Chatlee)
     {
@@ -3169,6 +3177,7 @@ void TwitchBadgePickerDialog::switchView(View view)
     this->solrinoTabButton_->setChecked(view == View::Solrino);
     this->satorinoTabButton_->setChecked(view == View::Satorino);
     this->betterinoTabButton_->setChecked(view == View::Betterino);
+    this->polandBotTabButton_->setChecked(view == View::PolandBot);
     this->chatleeTabButton_->setChecked(view == View::Chatlee);
     this->jilChatTabButton_->setChecked(view == View::JilChat);
     this->bluzyrinoTabButton_->setChecked(view == View::Bluzyrino);
@@ -3202,6 +3211,10 @@ void TwitchBadgePickerDialog::switchView(View view)
     else if (view == View::Betterino)
     {
         this->loadBetterino(false);
+    }
+    else if (view == View::PolandBot)
+    {
+        this->loadPolandBot(false);
     }
     else if (view == View::Chatlee)
     {
@@ -7157,6 +7170,281 @@ void TwitchBadgePickerDialog::rebuildBetterino()
             nextFrameCell();
         }
         this->contentLayout_->addWidget(fGridWidget);
+    }
+}
+
+void TwitchBadgePickerDialog::loadPolandBot(bool force)
+{
+    if (this->polandBotLoading_ || (this->polandBotLoaded_ && !force))
+    {
+        return;
+    }
+
+    auto *provider = getApp()->getPolandBotBadges();
+    if (provider == nullptr)
+    {
+        this->setStatus(
+            QStringLiteral("Poland_BOT badges are not available right now."),
+            true);
+        this->rebuildContent();
+        return;
+    }
+
+    const auto populateFromProvider = [this, provider] {
+        const auto account = getApp()->getAccounts()->twitch.getCurrent();
+        const bool loggedIn = account && !account->isAnon();
+        const auto ownedList =
+            loggedIn ? provider->getUserRoleSlugs(account->getUserId())
+                     : QStringList{};
+        const QSet<QString> ownedSet(ownedList.cbegin(), ownedList.cend());
+
+        this->polandBotBadges_.clear();
+        for (const auto &role : provider->getAllRoles())
+        {
+            const auto tooltip =
+                role.description.isEmpty()
+                    ? role.displayName
+                    : QStringLiteral("%1\n%2")
+                          .arg(role.displayName, role.description);
+            this->polandBotBadges_.push_back({
+                .slug = role.slug,
+                .displayName = role.displayName,
+                .description = role.description,
+                .badge =
+                    {
+                        .id = role.slug,
+                        .setID = role.slug,
+                        .title = tooltip,
+                        .description = role.description,
+                        .image1x = role.image1x,
+                        .image2x = role.image2x,
+                        .image4x = role.image4x,
+                    },
+                .owned = ownedSet.contains(role.slug),
+            });
+        }
+        std::ranges::stable_partition(this->polandBotBadges_,
+                                      [](const auto &option) {
+                                          return option.owned;
+                                      });
+        this->polandBotLoaded_ = true;
+        this->setStatus({});
+        this->rebuildContent();
+    };
+
+    if (!force && !provider->getAllRoles().empty())
+    {
+        populateFromProvider();
+        return;
+    }
+
+    this->polandBotLoading_ = true;
+    this->setStatus(QStringLiteral("Loading Poland_BOT badges..."));
+    this->rebuildContent();
+
+    const QPointer<TwitchBadgePickerDialog> self = this;
+    provider->reload([self, populateFromProvider](bool ok) {
+        if (!self)
+        {
+            return;
+        }
+        self->polandBotLoading_ = false;
+        if (ok)
+        {
+            populateFromProvider();
+        }
+        else
+        {
+            if (auto *pb = getApp()->getPolandBotBadges();
+                pb != nullptr && !pb->getAllRoles().empty())
+            {
+                populateFromProvider();
+                return;
+            }
+            self->setStatus(
+                QStringLiteral(
+                    "Could not load Poland_BOT badges from devpoland.xyz."),
+                true);
+            self->rebuildContent();
+        }
+    });
+}
+
+void TwitchBadgePickerDialog::selectPolandBot(const QString &selection,
+                                              const QString &message)
+{
+    getSettings()->polandBotOwnBadge.setValue(selection);
+    if (const auto account = getApp()->getAccounts()->twitch.getCurrent();
+        account && !account->isAnon())
+    {
+        WindowManager::notifyBadgesUpdated(account->getUserId());
+    }
+    if (this->channel_ != nullptr)
+    {
+        this->channel_->addSystemMessage(message);
+    }
+    this->rebuildContent();
+    this->updatePreview();
+}
+
+void TwitchBadgePickerDialog::rebuildPolandBot()
+{
+    if (this->polandBotLoading_ || !this->polandBotLoaded_)
+    {
+        return;
+    }
+
+    auto *infoLabel = new QLabel(
+        QStringLiteral(
+            "Roles come from devpoland.xyz/api/roles (read-only, no "
+            "server-side picker). Selection here only controls which of your "
+            "own Poland_BOT roles are shown locally in Chatterino."),
+        this->contentWidget_);
+    infoLabel->setWordWrap(true);
+    this->contentLayout_->addWidget(infoLabel);
+
+    const auto needle = this->searchQuery_.trimmed();
+    const int gridColumns = this->badgeGridColumns();
+    const auto account = getApp()->getAccounts()->twitch.getCurrent();
+    const bool loggedIn = account && !account->isAnon();
+    const auto sel = getSettings()->polandBotOwnBadge.getValue().trimmed();
+
+    QVector<PolandBotOption> owned;
+    QVector<PolandBotOption> unowned;
+    for (const auto &opt : std::as_const(this->polandBotBadges_))
+    {
+        if (!needle.isEmpty() && !badgeMatchesSearch(opt.badge, needle) &&
+            !opt.displayName.contains(needle, Qt::CaseInsensitive) &&
+            !opt.slug.contains(needle, Qt::CaseInsensitive))
+        {
+            continue;
+        }
+        if (opt.owned)
+        {
+            owned.push_back(opt);
+        }
+        else
+        {
+            unowned.push_back(opt);
+        }
+    }
+
+    const auto addSectionTitle = [this](const QString &text) {
+        auto *label = new QLabel(text, this->contentWidget_);
+        label->setObjectName("TwitchBadgePickerSectionLabel");
+        this->contentLayout_->addWidget(label);
+    };
+
+    // Section 1: User's own Poland_BOT role badges
+    addSectionTitle(QStringLiteral("Your Poland_BOT badges"));
+    if (!owned.isEmpty())
+    {
+        if (owned.size() >= 2)
+        {
+            auto *showAllBtn = new QPushButton(
+                QStringLiteral("Show all owned"), this->contentWidget_);
+            showAllBtn->setCheckable(true);
+            showAllBtn->setChecked(sel.isEmpty());
+            showAllBtn->setCursor(Qt::PointingHandCursor);
+            QObject::connect(showAllBtn, &QPushButton::clicked, this, [this] {
+                this->selectPolandBot(
+                    QString{},
+                    QStringLiteral(
+                        "Showing all your Poland_BOT badges locally."));
+            });
+            this->contentLayout_->addWidget(showAllBtn, 0, Qt::AlignLeft);
+        }
+
+        auto *gridWidget = new QWidget(this->contentWidget_);
+        auto *grid = new QGridLayout(gridWidget);
+        grid->setContentsMargins(0, 0, 0, 0);
+        grid->setSpacing(BADGE_GRID_SPACING);
+
+        int row = 0;
+        int col = 0;
+        const auto nextCell = [&] {
+            if (++col >= gridColumns)
+            {
+                col = 0;
+                ++row;
+            }
+        };
+
+        auto *noneTile = new NoBadgeTileButton(gridWidget);
+        noneTile->setToolTip(
+            QStringLiteral("Hide my Poland_BOT badges locally"));
+        noneTile->setSelected(sel == QStringLiteral("none"));
+        QObject::connect(noneTile, &QPushButton::clicked, this, [this] {
+            this->selectPolandBot(
+                QStringLiteral("none"),
+                QStringLiteral("Your Poland_BOT badges are hidden locally."));
+        });
+        grid->addWidget(noneTile, row, col);
+        nextCell();
+
+        for (const auto &opt : std::as_const(owned))
+        {
+            auto *tile = new BadgeTileButton(opt.badge, gridWidget);
+            tile->setToolTip(opt.badge.title);
+            tile->setSelected(sel.isEmpty() || sel == opt.slug);
+            QObject::connect(
+                tile, &QPushButton::clicked, this, [this, opt] {
+                    this->selectPolandBot(
+                        opt.slug,
+                        QStringLiteral(
+                            "Showing only your Poland_BOT %1 badge locally.")
+                            .arg(opt.displayName));
+                });
+            grid->addWidget(tile, row, col);
+            nextCell();
+        }
+        this->contentLayout_->addWidget(gridWidget);
+    }
+    else if (needle.isEmpty())
+    {
+        this->contentLayout_->addWidget(makeEmptyListLabel(
+            loggedIn
+                ? QStringLiteral(
+                      "Your Twitch account currently has no Poland_BOT roles "
+                      "on devpoland.xyz.")
+                : QStringLiteral(
+                      "Log in with Twitch to see your Poland_BOT roles."),
+            this->contentWidget_));
+    }
+
+    // Section 2: All other Poland_BOT role badges (read-only preview)
+    if (!unowned.isEmpty())
+    {
+        addSectionTitle(QStringLiteral("All Poland_BOT role badges"));
+        auto *uGridWidget = new QWidget(this->contentWidget_);
+        auto *uGrid = new QGridLayout(uGridWidget);
+        uGrid->setContentsMargins(0, 0, 0, 0);
+        uGrid->setSpacing(BADGE_GRID_SPACING);
+
+        int row = 0;
+        int col = 0;
+        for (const auto &opt : std::as_const(unowned))
+        {
+            auto *tile = new BadgeTileButton(opt.badge, uGridWidget);
+            tile->setToolTip(opt.badge.title);
+            tile->setEnabled(false);
+            auto *opacity = new QGraphicsOpacityEffect(tile);
+            opacity->setOpacity(0.45);
+            tile->setGraphicsEffect(opacity);
+            uGrid->addWidget(tile, row, col);
+            if (++col >= gridColumns)
+            {
+                col = 0;
+                ++row;
+            }
+        }
+        this->contentLayout_->addWidget(uGridWidget);
+    }
+    else if (owned.isEmpty() && !needle.isEmpty())
+    {
+        this->contentLayout_->addWidget(makeEmptyListLabel(
+            QStringLiteral("No matching Poland_BOT roles."),
+            this->contentWidget_));
     }
 }
 

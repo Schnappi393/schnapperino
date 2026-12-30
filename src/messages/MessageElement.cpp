@@ -1052,6 +1052,22 @@ std::unique_ptr<MessageElement> LayeredEmoteElement::clone() const
 }
 
 // BADGE
+namespace {
+
+bool isCustomBadgeEnabled(CustomBadgeKind kind)
+{
+    switch (kind)
+    {
+        case CustomBadgeKind::None:
+            return true;
+        case CustomBadgeKind::PolandBot:
+            return getSettings()->showBadgesPolandBot.getValue();
+    }
+    return true;
+}
+
+}  // namespace
+
 BadgeElement::BadgeElement(const EmotePtr &emote, MessageElementFlags flags)
     : MessageElement(flags)
     , emote_(emote)
@@ -1094,6 +1110,11 @@ void BadgeElement::addToContainer(MessageLayoutContainer &container,
         return;
     }
 
+    if (!isCustomBadgeEnabled(this->customBadgeKind_))
+    {
+        return;
+    }
+
     const auto image =
         isHomiesBadge
             ? this->emote_->images.getImageOrLoadedNoLoad(
@@ -1129,6 +1150,16 @@ std::optional<QString> BadgeElement::twitchBadgeVersion() const
     return this->twitchBadgeVersion_;
 }
 
+void BadgeElement::setCustomBadgeKind(CustomBadgeKind kind)
+{
+    this->customBadgeKind_ = kind;
+}
+
+CustomBadgeKind BadgeElement::customBadgeKind() const
+{
+    return this->customBadgeKind_;
+}
+
 MessageLayoutElement *BadgeElement::makeImageLayoutElement(
     const ImagePtr &image, QSizeF size)
 {
@@ -1141,6 +1172,7 @@ std::unique_ptr<MessageElement> BadgeElement::clone() const
 {
     auto el = std::make_unique<BadgeElement>(this->emote_, this->getFlags());
     el->cloneFrom(*this);
+    el->setCustomBadgeKind(this->customBadgeKind_);
     if (this->twitchBadgeSlug_.has_value())
     {
         el->setTwitchBadge(*this->twitchBadgeSlug_,
@@ -1185,6 +1217,7 @@ std::unique_ptr<MessageElement> ModBadgeElement::clone() const
 {
     auto el = std::make_unique<ModBadgeElement>(this->emote_, this->getFlags());
     el->cloneFrom(*this);
+    el->setCustomBadgeKind(this->customBadgeKind_);
     if (this->twitchBadgeSlug_.has_value())
     {
         el->setTwitchBadge(*this->twitchBadgeSlug_,
@@ -1225,6 +1258,7 @@ std::unique_ptr<MessageElement> VipBadgeElement::clone() const
 {
     auto el = std::make_unique<VipBadgeElement>(this->emote_, this->getFlags());
     el->cloneFrom(*this);
+    el->setCustomBadgeKind(this->customBadgeKind_);
     if (this->twitchBadgeSlug_.has_value())
     {
         el->setTwitchBadge(*this->twitchBadgeSlug_,
@@ -1268,6 +1302,7 @@ std::unique_ptr<MessageElement> FfzBadgeElement::clone() const
     auto el = std::make_unique<FfzBadgeElement>(this->emote_, this->getFlags(),
                                                 this->color);
     el->cloneFrom(*this);
+    el->setCustomBadgeKind(this->customBadgeKind_);
     return el;
 }
 
@@ -1298,6 +1333,11 @@ void FramedBadgeElement::addToContainer(MessageLayoutContainer &container,
                                         const MessageLayoutContext &ctx)
 {
     if (!this->matchesFlags(ctx.flags))
+    {
+        return;
+    }
+
+    if (!isCustomBadgeEnabled(this->customBadgeKind_))
     {
         return;
     }
@@ -1335,6 +1375,7 @@ std::unique_ptr<MessageElement> FramedBadgeElement::clone() const
     auto el = std::make_unique<FramedBadgeElement>(this->emote_, this->frame_,
                                                    this->getFlags());
     el->cloneFrom(*this);
+    el->setCustomBadgeKind(this->customBadgeKind_);
     if (this->twitchBadgeSlug_.has_value())
     {
         el->setTwitchBadge(*this->twitchBadgeSlug_,

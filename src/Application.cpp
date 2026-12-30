@@ -67,6 +67,7 @@
 #include "providers/moddex/ModdexBadges.hpp"
 #include "providers/moltorino/MoltorinoAuth.hpp"
 #include "providers/moltorino/MoltorinoSupporterBadges.hpp"
+#include "providers/polandbot/PolandBotBadges.hpp"
 #include "providers/potat/PotatCommands.hpp"
 #include "providers/repetitions/RepeatedMessageDetector.hpp"
 #include "providers/satorino/SatorinoBadges.hpp"
@@ -247,6 +248,7 @@ Application::Application(Settings &_settings, const Paths &paths,
     , satorinoBadges(new SatorinoBadges)
     , moddexBadges(new ModdexBadges)
     , betterinoBadges(new BetterinoBadges)
+    , polandBotBadges(new PolandBotBadges)
     , bchatBadges(new BChatBadges)
     , wydiosBadges(new WydiosBadges)
     , sevenOverlayBadges(new SevenOverlayBadges)
@@ -345,6 +347,7 @@ void Application::initialize(Settings &settings, const Paths &paths)
     this->satorinoBadges->initialize();
     this->moddexBadges->initialize();
     this->betterinoBadges->initialize();
+    this->polandBotBadges->initialize();
     this->bchatBadges->initialize();
     this->chatleeBadges->initialize();
     this->streamNookBadges->initialize();
@@ -687,6 +690,12 @@ BetterinoBadges *Application::getBetterinoBadges()
 {
     assert(this->betterinoBadges);
     return this->betterinoBadges.get();
+}
+
+PolandBotBadges *Application::getPolandBotBadges()
+{
+    assert(this->polandBotBadges);
+    return this->polandBotBadges.get();
 }
 
 BChatBadges *Application::getBChatBadges()
@@ -1052,6 +1061,7 @@ void Application::stop()
     this->satorinoBadges.reset();
     this->moddexBadges.reset();
     this->betterinoBadges.reset();
+    this->polandBotBadges.reset();
     this->bchatBadges.reset();
     this->wydiosBadges.reset();
     this->sevenOverlayBadges.reset();

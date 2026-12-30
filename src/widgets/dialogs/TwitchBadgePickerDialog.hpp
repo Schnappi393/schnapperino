@@ -74,6 +74,7 @@ private:
         Solrino,
         Satorino,
         Betterino,
+        PolandBot,
         Chatlee,
         JilChat,
         Bluzyrino,
@@ -135,6 +136,9 @@ private:
         const std::function<void(const QString &)> &onError);
     void selectBetterino(const QJsonObject &body, const QString &doneMessage,
                          bool allowReauth = true);
+    void loadPolandBot(bool force = false);
+    void rebuildPolandBot();
+    void selectPolandBot(const QString &selection, const QString &message);
     void loadChatleeBadges(bool force = false);
     void rebuildChatleeBadges();
     /// Makes the Chatlee badge `slug` the one worn; none if empty.
@@ -261,6 +265,7 @@ private:
     QPushButton *solrinoTabButton_{};
     QPushButton *satorinoTabButton_{};
     QPushButton *betterinoTabButton_{};
+    QPushButton *polandBotTabButton_{};
     QPushButton *chatleeTabButton_{};
     QPushButton *jilChatTabButton_{};
     QPushButton *bluzyrinoTabButton_{};
@@ -370,6 +375,17 @@ private:
     int betterinoSelectedTomoe_ = 0;
     bool betterinoSelectedT6_ = false;
     int betterinoSelectedFrameId_ = 0;
+
+    struct PolandBotOption {
+        QString slug;
+        QString displayName;
+        QString description;
+        GqlBadge badge;
+        bool owned = false;
+    };
+    bool polandBotLoading_ = false;
+    bool polandBotLoaded_ = false;
+    QVector<PolandBotOption> polandBotBadges_;
 
     /// The Chatlee badges the user owns. `badge.id` is the slug.
     QVector<MoltorinoBadgeOption> chatleeBadges_;

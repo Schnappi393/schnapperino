@@ -135,6 +135,18 @@ constexpr std::array PROVIDERS{
              .name = u"JilChat"},
 };
 
+struct ExtraProvider {
+    CustomBadgeKind kind;
+    QStringView key;
+    QStringView name;
+};
+
+constexpr std::array EXTRA_PROVIDERS{
+    ExtraProvider{.kind = CustomBadgeKind::PolandBot,
+                  .key = u"pb",
+                  .name = u"Poland_BOT"},
+};
+
 /// The key of a badge and what to call it. The key is empty for
 /// elements that have no place of their own in the order.
 std::pair<QString, QString> describe(const MessageElement &element)
@@ -162,6 +174,22 @@ std::pair<QString, QString> describe(const MessageElement &element)
         };
     }
 
+    if (const auto kind = badge->customBadgeKind();
+        kind != CustomBadgeKind::None)
+    {
+        for (const auto &extra : EXTRA_PROVIDERS)
+        {
+            if (extra.kind == kind)
+            {
+                const auto name = extra.name.toString();
+                return {
+                    extra.key.toString(),
+                    title.isEmpty() ? name : name + QStringLiteral(": ") + title,
+                };
+            }
+        }
+    }
+
     for (const auto &provider : PROVIDERS)
     {
         if (flags.has(provider.flag))
@@ -187,9 +215,17 @@ int defaultRank(QStringView key)
     {
         return static_cast<int>(twitch);
     }
-    const auto index = std::ranges::distance(
-        PROVIDERS.begin(), std::ranges::find(PROVIDERS, key, &Provider::key));
-    return static_cast<int>(std::ssize(TWITCH_SLOTS) + index);
+    const auto it = std::ranges::find(PROVIDERS, key, &Provider::key);
+    if (it != PROVIDERS.end())
+    {
+        return static_cast<int>(std::ssize(TWITCH_SLOTS) +
+                                std::ranges::distance(PROVIDERS.begin(), it));
+    }
+    const auto extraIt =
+        std::ranges::find(EXTRA_PROVIDERS, key, &ExtraProvider::key);
+    return static_cast<int>(
+        std::ssize(TWITCH_SLOTS) + std::ssize(PROVIDERS) +
+        std::ranges::distance(EXTRA_PROVIDERS.begin(), extraIt));
 }
 
 std::mutex SEEN_MUTEX;
@@ -241,6 +277,13 @@ QString groupName(QStringView key)
         if (provider.key == key)
         {
             return provider.name.toString();
+        }
+    }
+    for (const auto &extra : EXTRA_PROVIDERS)
+    {
+        if (extra.key == key)
+        {
+            return extra.name.toString();
         }
     }
     return key.toString();
@@ -462,7 +505,8 @@ std::vector<Entry> entries(const QString &channelName)
     // the user's messages yet, so all of them can be put in place
     // QString can't be built from a QStringView implicitly with every Qt
     std::vector<QString> all;
-    all.reserve(TWITCH_SLOTS.size() + PROVIDERS.size());
+    all.reserve(TWITCH_SLOTS.size() + PROVIDERS.size() +
+                EXTRA_PROVIDERS.size());
     for (const auto &slot : TWITCH_SLOTS)
     {
         all.push_back(slot.toString());
@@ -470,6 +514,10 @@ std::vector<Entry> entries(const QString &channelName)
     for (const auto &provider : PROVIDERS)
     {
         all.push_back(provider.key.toString());
+    }
+    for (const auto &extra : EXTRA_PROVIDERS)
+    {
+        all.push_back(extra.key.toString());
     }
     for (const auto &key : all)
     {

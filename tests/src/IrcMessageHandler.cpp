@@ -34,6 +34,7 @@
 #include "providers/homies/HomiesBadges.hpp"
 #include "providers/jilchat/JilChatBadges.hpp"
 #include "providers/moddex/ModdexBadges.hpp"
+#include "providers/polandbot/PolandBotBadges.hpp"
 #include "providers/satorino/SatorinoBadges.hpp"
 #include "providers/seventv/SeventvBadges.hpp"
 #include "providers/seventv/SeventvPersonalEmotes.hpp"
@@ -235,6 +236,11 @@ public:
         return &this->betterinoBadges;
     }
 
+    PolandBotBadges *getPolandBotBadges() override
+    {
+        return &this->polandBotBadges;
+    }
+
     mock::EmptyLogging logging;
     AccountController accounts;
     mock::EmoteController emotes;
@@ -264,6 +270,7 @@ public:
     SatorinoBadges satorinoBadges;
     ModdexBadges moddexBadges;
     BetterinoBadges betterinoBadges;
+    PolandBotBadges polandBotBadges;
 };
 
 std::pair<const EmoteName, EmotePtr> makeEmote(Emote &&emote)

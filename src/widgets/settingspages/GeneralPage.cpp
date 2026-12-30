@@ -1423,6 +1423,11 @@ void GeneralPage::initLayout(GeneralPageView &layout)
         ->setTooltip("Badges worn by Betterino users. Nothing is requested "
                      "from Betterino while this is off.")
         ->addTo(layout);
+    SettingWidget::checkbox("Poland_BOT", s.showBadgesPolandBot)
+        ->addKeywords({"polandbot", "devpoland", "poland", "badges"})
+        ->setTooltip("Role badges from devpoland.xyz (Poland_BOT). Nothing is "
+                     "requested from devpoland.xyz while this is off.")
+        ->addTo(layout);
     SettingWidget::checkbox("7Overlay", s.showBadgesSevenOverlay)
         ->addKeywords({"7overlay", "seven overlay"})
         ->setTooltip("The badge a 7Overlay user picked to show, looked up per "

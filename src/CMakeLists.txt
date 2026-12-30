@@ -711,6 +711,8 @@ set(SOURCE_FILES
         providers/pronouns/alejo/PronounsAlejoApi.cpp
         providers/pronouns/alejo/PronounsAlejoApi.hpp
 
+        providers/polandbot/PolandBotBadges.cpp
+        providers/polandbot/PolandBotBadges.hpp
         providers/potat/PotatCommands.cpp
         providers/potat/PotatCommands.hpp
 

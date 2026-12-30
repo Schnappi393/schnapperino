@@ -48,6 +48,7 @@
 #include "providers/links/LinkResolver.hpp"
 #include "providers/moddex/ModdexBadges.hpp"
 #include "providers/moltorino/MoltorinoSupporterBadges.hpp"
+#include "providers/polandbot/PolandBotBadges.hpp"
 #include "providers/repetitions/RepeatedMessageDetector.hpp"
 #include "providers/satorino/SatorinoBadges.hpp"
 #include "providers/sevenoverlay/SevenOverlayBadges.hpp"
@@ -1750,6 +1751,7 @@ void MessageBuilder::refreshThirdPartyBadges(Message &message,
         MessageElementFlag::BadgeSatorino,
         MessageElementFlag::BadgeModdex,
         MessageElementFlag::BadgeBetterino,
+        MessageElementFlag::BadgeExtra,
         MessageElementFlag::BadgeSevenOverlay,
         MessageElementFlag::BadgeBChat,
         MessageElementFlag::BadgeWydios,
@@ -1780,6 +1782,7 @@ void MessageBuilder::refreshThirdPartyBadges(Message &message,
     builder.appendSatorinoBadges(message.userID);
     builder.appendModdexBadges(message.userID);
     builder.appendBetterinoBadges(message.userID);
+    builder.appendPolandBotBadges(message.userID);
     builder.appendSevenOverlayBadges(message.userID);
     builder.appendBChatBadges(message.userID);
     builder.appendWydiosBadges(message.userID);
@@ -2710,6 +2713,7 @@ std::pair<MessagePtrMut, HighlightAlert> MessageBuilder::makeIrcMessage(
         builder.appendSatorinoBadges(userID);
         builder.appendModdexBadges(userID);
         builder.appendBetterinoBadges(userID);
+        builder.appendPolandBotBadges(userID);
         builder.appendSevenOverlayBadges(userID);
         builder.appendBChatBadges(userID);
         builder.appendWydiosBadges(userID);
@@ -4471,6 +4475,45 @@ void MessageBuilder::appendBetterinoBadges(const QString &userID)
     }
 }
 
+void MessageBuilder::appendPolandBotBadges(const QString &userID)
+{
+    auto badges = getApp()->getPolandBotBadges()->getBadges(userID);
+    if (badges.empty())
+    {
+        return;
+    }
+
+    if (const auto current = getApp()->getAccounts()->twitch.getCurrent();
+        current && !current->isAnon() && current->getUserId() == userID)
+    {
+        const auto selection =
+            getSettings()->polandBotOwnBadge.getValue().trimmed();
+        if (selection == u"none"_s)
+        {
+            return;
+        }
+        if (!selection.isEmpty())
+        {
+            const auto found = std::ranges::find_if(
+                badges, [&selection](const EmotePtr &badge) {
+                    return badge->id.string == selection;
+                });
+            if (found != badges.end())
+            {
+                badges = {*found};
+            }
+        }
+    }
+
+    for (const auto &badge : badges)
+    {
+        auto *el =
+            this->emplace<BadgeElement>(badge, MessageElementFlag::BadgeExtra);
+        el->setCustomBadgeKind(CustomBadgeKind::PolandBot);
+        this->message().externalBadges.emplace_back(badge->name.string);
+    }
+}
+
 void MessageBuilder::appendSevenOverlayBadges(const QString &userID)
 {
     // 7Overlay is asked per user, so not at all while its badges are off
@@ -4891,6 +4934,7 @@ MessagePtr MessageBuilder::makeSelfBadgePreviewMessage(
     builder.appendSatorinoBadges(userId);
     builder.appendModdexBadges(userId);
     builder.appendBetterinoBadges(userId);
+    builder.appendPolandBotBadges(userId);
     builder.appendSevenOverlayBadges(userId);
     builder.appendBChatBadges(userId);
     builder.appendWydiosBadges(userId);

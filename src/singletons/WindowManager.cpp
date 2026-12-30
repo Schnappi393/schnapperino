@@ -220,10 +220,12 @@ WindowManager::WindowManager(const Args &appArgs_, const Paths &paths,
     this->updateWordTypeMaskListener.add(settings.showBadgesBluzyrino);
     this->updateWordTypeMaskListener.add(settings.showBadgesBadgeHQ);
     this->updateWordTypeMaskListener.add(settings.showBadgesLimerino);
+    this->updateWordTypeMaskListener.add(settings.showBadgesPolandBot);
     this->updateWordTypeMaskListener.add(settings.enableEmoteImages);
-    this->updateWordTypeMaskListener.add(settings.lowercaseDomains);
     this->updateWordTypeMaskListener.add(settings.showReplyButton);
 
+    this->forceLayoutChannelViewsListener.add(settings.lowercaseDomains);
+    this->forceLayoutChannelViewsListener.add(settings.showBadgesPolandBot);
     this->forceLayoutChannelViewsListener.add(
         settings.highlightMatchedFragments);
     this->forceLayoutChannelViewsListener.add(
@@ -405,7 +407,8 @@ void WindowManager::updateWordTypeMask()
     // misc
     flags.set(MEF::AlwaysShow);
     flags.set(MEF::Collapsed);
-    flags.set(MEF::LowercaseLinks, settings->lowercaseDomains);
+    const bool anyExtraBadge = settings->showBadgesPolandBot.getValue();
+    flags.set(anyExtraBadge ? MEF::BadgeExtra : MEF::None);
     flags.set(MEF::ChannelPointReward);
     flags.set(MEF::TwitchGif);
 
