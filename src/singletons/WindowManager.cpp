@@ -227,6 +227,7 @@ WindowManager::WindowManager(const Args &appArgs_, const Paths &paths,
     this->updateWordTypeMaskListener.add(settings.showBadgesChatty);
     this->updateWordTypeMaskListener.add(settings.showBadgesTurtegBot);
     this->updateWordTypeMaskListener.add(settings.showBadgesFlossChat);
+    this->updateWordTypeMaskListener.add(settings.showBadgesThisge);
     this->updateWordTypeMaskListener.add(settings.enableEmoteImages);
     this->updateWordTypeMaskListener.add(settings.showReplyButton);
 
@@ -238,6 +239,7 @@ WindowManager::WindowManager(const Args &appArgs_, const Paths &paths,
     this->forceLayoutChannelViewsListener.add(settings.showBadgesChatty);
     this->forceLayoutChannelViewsListener.add(settings.showBadgesTurtegBot);
     this->forceLayoutChannelViewsListener.add(settings.showBadgesFlossChat);
+    this->forceLayoutChannelViewsListener.add(settings.showBadgesThisge);
     this->forceLayoutChannelViewsListener.add(
         settings.highlightMatchedFragments);
     this->forceLayoutChannelViewsListener.add(
@@ -425,7 +427,8 @@ void WindowManager::updateWordTypeMask()
                                settings->showBadgesCyexDeck.getValue() ||
                                settings->showBadgesChatty.getValue() ||
                                settings->showBadgesTurtegBot.getValue() ||
-                               settings->showBadgesFlossChat.getValue();
+                               settings->showBadgesFlossChat.getValue() ||
+                               settings->showBadgesThisge.getValue();
     flags.set(anyExtraBadge ? MEF::BadgeExtra : MEF::None);
     flags.set(MEF::ChannelPointReward);
     flags.set(MEF::TwitchGif);

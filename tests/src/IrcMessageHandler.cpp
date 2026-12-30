@@ -48,6 +48,7 @@
 #include "providers/cyex/CyexDeckBadges.hpp"
 #include "providers/cyex/CyexTvBadges.hpp"
 #include "providers/flosschat/FlossChatBadges.hpp"
+#include "providers/thisge/ThisgeBadges.hpp"
 #include "providers/turtegbot/TurtegBotBadges.hpp"
 #include "providers/uchat/UChatBadges.hpp"
 #include "singletons/WindowManager.hpp"
@@ -277,6 +278,11 @@ public:
         return &this->flossChatBadges;
     }
 
+    ThisgeBadges *getThisgeBadges() override
+    {
+        return &this->thisgeBadges;
+    }
+
     mock::EmptyLogging logging;
     AccountController accounts;
     mock::EmoteController emotes;
@@ -313,6 +319,7 @@ public:
     ChattyBadges chattyBadges;
     TurtegBotBadges turtegBotBadges;
     FlossChatBadges flossChatBadges;
+    ThisgeBadges thisgeBadges;
 };
 
 std::pair<const EmoteName, EmotePtr> makeEmote(Emote &&emote)

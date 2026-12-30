@@ -659,6 +659,9 @@ public:
     BoolSetting showBadgesChatty = {"/appearance/badges/chatty", true};
     BoolSetting showBadgesTurtegBot = {"/appearance/badges/turtegbot", true};
     BoolSetting showBadgesFlossChat = {"/appearance/badges/flosschat", true};
+    BoolSetting showBadgesThisge = {"/appearance/badges/thisge", true};
+    IntSetting badgePickerWidth = {"/misc/badgePickerWidth", 0};
+    IntSetting badgePickerHeight = {"/misc/badgePickerHeight", 0};
     /// Per channel, the emote provider that wins on equal names, as
     /// "<channel>=<provider>" (see util/PreferredEmoteProvider.hpp)
     ChatterinoSetting<std::vector<QString>> preferredEmoteProviderChannels = {

@@ -22,6 +22,7 @@
 #include "providers/cyex/CyexDeckBadges.hpp"
 #include "providers/cyex/CyexTvBadges.hpp"
 #include "providers/turtegbot/TurtegBotBadges.hpp"
+#include "providers/thisge/ThisgeBadges.hpp"
 #include "providers/bluzyrino/BluzyrinoBadges.hpp"
 #include "providers/bttv/BttvUsernameEffects.hpp"
 #include "providers/chatlee/ChatleeBadges.hpp"
@@ -71,6 +72,7 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QEvent>
+#include <QHoverEvent>
 #include <QGraphicsOpacityEffect>
 #include <QGridLayout>
 #include <QGuiApplication>
@@ -97,12 +99,14 @@
 #include <QScrollBar>
 #include <QSet>
 #include <QShowEvent>
+#include <QSizeGrip>
 #include <QStyledItemDelegate>
 #include <QtGlobal>
 #include <QTimer>
 #include <QUrl>
 #include <QUrlQuery>
 #include <QVBoxLayout>
+#include <QWindow>
 
 #include <algorithm>
 #include <array>
@@ -237,6 +241,10 @@ constexpr QStringView CYEX_COOKIE_PREFIX = u"cookie:";
 constexpr auto TURTEG_API_BASE = "https://turteg-api.xslash.ovh/v1";
 constexpr auto TURTEG_SITE_URL = "https://turteg.xslash.ovh";
 constexpr auto TURTEG_CREDENTIAL_PROVIDER = "turtegbot";
+constexpr auto THISGE_API_BASE = "https://api.thisge.app";
+constexpr auto THISGE_SITE_URL = "https://thisge.app/customize";
+constexpr auto THISGE_ORIGIN = "https://thisge.app";
+constexpr auto THISGE_CREDENTIAL_PROVIDER = "thisge";
 
 int scaledSeparatorHeight(float scale)
 {
@@ -2361,6 +2369,7 @@ TwitchBadgePickerDialog::TwitchBadgePickerDialog(TwitchChannel *channel,
         makeTab(customTabRow, "Cyex Deck", View::CyexDeck);
     this->turtegBotTabButton_ =
         makeTab(customTabRow, "TurtegBot", View::TurtegBot);
+    this->thisgeTabButton_ = makeTab(customTabRow, "Thisge", View::Thisge);
     tabRows->addLayout(customTabRow);
     this->sevenTvBadgeTabButton_ =
         makeTab(extraTabRow, "7TV Badge", View::SevenTvBadges);
@@ -2437,6 +2446,24 @@ TwitchBadgePickerDialog::TwitchBadgePickerDialog(TwitchChannel *channel,
             }
         });
 
+    this->setAttribute(Qt::WA_Hover, true);
+    this->setMouseTracking(true);
+    this->installEventFilter(this);
+    container->installEventFilter(this);
+    this->headerWidget_->installEventFilter(this);
+    this->scrollArea_->installEventFilter(this);
+    this->scrollArea_->viewport()->installEventFilter(this);
+
+    this->sizeGrip_ = new QSizeGrip(this);
+    this->sizeGrip_->setObjectName("TwitchBadgePickerSizeGrip");
+    this->sizeGrip_->setCursor(Qt::SizeFDiagCursor);
+    this->sizeGrip_->setToolTip(QStringLiteral("Drag to resize"));
+    const int gripSize = scaledMetric(this->scale(), 14, 12);
+    this->sizeGrip_->setFixedSize(gripSize, gripSize);
+    this->sizeGrip_->installEventFilter(this);
+    this->sizeGrip_->move(this->width() - gripSize, this->height() - gripSize);
+    this->sizeGrip_->raise();
+
     this->refreshStyle();
     this->rebuildContent();
 }
@@ -2466,6 +2493,25 @@ void TwitchBadgePickerDialog::showDialog(TwitchChannel *channel,
 
     auto *dialog = new TwitchBadgePickerDialog(channel, parent);
     activeDialogs_.push_back(dialog);
+
+    dialog->applySizeConstraints();
+    const int savedW = getSettings()->badgePickerWidth.getValue();
+    const int savedH = getSettings()->badgePickerHeight.getValue();
+    if (savedW > 0 && savedH > 0)
+    {
+        int targetW = std::max(dialog->minimumWidth(), savedW);
+        int targetH = std::max(dialog->minimumHeight(), savedH);
+        if (const auto *screen = QGuiApplication::primaryScreen())
+        {
+            const auto avail = screen->availableGeometry();
+            targetW = std::min(targetW, avail.width() * 9 / 10);
+            targetH = std::min(targetH, avail.height() * 9 / 10);
+        }
+        dialog->restoringSize_ = true;
+        dialog->userResized_ = true;
+        dialog->resize(targetW, targetH);
+        dialog->restoringSize_ = false;
+    }
 
     QPoint center = QCursor::pos();
     if (parent && parent->window())
@@ -2529,6 +2575,19 @@ void TwitchBadgePickerDialog::resizeEvent(QResizeEvent *event)
                      std::max(this->height(), minH));
     }
 
+    if (this->sizeGrip_ != nullptr)
+    {
+        this->sizeGrip_->move(this->width() - this->sizeGrip_->width(),
+                              this->height() - this->sizeGrip_->height());
+        this->sizeGrip_->raise();
+    }
+
+    if (this->isVisible() && !this->restoringSize_ && this->userResized_)
+    {
+        getSettings()->badgePickerWidth = this->width();
+        getSettings()->badgePickerHeight = this->height();
+    }
+
     if (this->badgeGridColumns() != this->lastBadgeGridColumns_)
     {
         this->rebuildContent();
@@ -2538,6 +2597,273 @@ void TwitchBadgePickerDialog::resizeEvent(QResizeEvent *event)
     {
         this->scrollArea_->horizontalScrollBar()->setValue(0);
     }
+}
+
+Qt::Edges TwitchBadgePickerDialog::resizeEdgesAt(const QPoint &pos) const
+{
+    const int border = std::max(6, int(7 * this->scale()));
+    const int cornerExtra = 4;
+    Qt::Edges edges{};
+
+    if (pos.x() <= border)
+    {
+        edges |= Qt::LeftEdge;
+    }
+    else if (pos.x() >= this->width() - border)
+    {
+        edges |= Qt::RightEdge;
+    }
+
+    if (pos.y() <= border)
+    {
+        edges |= Qt::TopEdge;
+    }
+    else if (pos.y() >= this->height() - border)
+    {
+        edges |= Qt::BottomEdge;
+    }
+
+    // Slightly larger grab zone in the bottom-right corner where the size grip
+    // sits.
+    if (pos.x() >= this->width() - (border + cornerExtra) &&
+        pos.y() >= this->height() - (border + cornerExtra))
+    {
+        edges |= Qt::RightEdge | Qt::BottomEdge;
+    }
+
+    return edges;
+}
+
+void TwitchBadgePickerDialog::updateResizeCursor(Qt::Edges edges)
+{
+    auto *container = this->getLayoutContainer();
+    if (edges == (Qt::LeftEdge | Qt::TopEdge) ||
+        edges == (Qt::RightEdge | Qt::BottomEdge))
+    {
+        this->setCursor(Qt::SizeFDiagCursor);
+        if (container != nullptr)
+        {
+            container->setCursor(Qt::SizeFDiagCursor);
+        }
+    }
+    else if (edges == (Qt::RightEdge | Qt::TopEdge) ||
+             edges == (Qt::LeftEdge | Qt::BottomEdge))
+    {
+        this->setCursor(Qt::SizeBDiagCursor);
+        if (container != nullptr)
+        {
+            container->setCursor(Qt::SizeBDiagCursor);
+        }
+    }
+    else if (edges.testFlag(Qt::LeftEdge) || edges.testFlag(Qt::RightEdge))
+    {
+        this->setCursor(Qt::SizeHorCursor);
+        if (container != nullptr)
+        {
+            container->setCursor(Qt::SizeHorCursor);
+        }
+    }
+    else if (edges.testFlag(Qt::TopEdge) || edges.testFlag(Qt::BottomEdge))
+    {
+        this->setCursor(Qt::SizeVerCursor);
+        if (container != nullptr)
+        {
+            container->setCursor(Qt::SizeVerCursor);
+        }
+    }
+    else
+    {
+        this->unsetCursor();
+        if (container != nullptr)
+        {
+            container->unsetCursor();
+        }
+    }
+}
+
+bool TwitchBadgePickerDialog::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == this->sizeGrip_)
+    {
+        if (event->type() == QEvent::MouseButtonPress)
+        {
+            this->userResized_ = true;
+        }
+        return false;
+    }
+
+    if (event->type() == QEvent::Leave && this->resizeEdges_ == Qt::Edges{})
+    {
+        this->updateResizeCursor({});
+        return false;
+    }
+
+    if (event->type() == QEvent::HoverMove &&
+        this->resizeEdges_ == Qt::Edges{})
+    {
+        if (auto *widget = qobject_cast<QWidget *>(watched))
+        {
+            auto *he = static_cast<QHoverEvent *>(event);
+            const auto localPos =
+                this->mapFrom(widget, he->position().toPoint());
+            this->updateResizeCursor(this->resizeEdgesAt(localPos));
+        }
+        return false;
+    }
+
+    if (event->type() == QEvent::MouseButtonPress)
+    {
+        auto *me = static_cast<QMouseEvent *>(event);
+        if (me->button() == Qt::LeftButton)
+        {
+            const auto localPos =
+                this->mapFromGlobal(me->globalPosition().toPoint());
+            const auto edges = this->resizeEdgesAt(localPos);
+            if (edges != Qt::Edges{})
+            {
+                this->userResized_ = true;
+                if (this->windowHandle() != nullptr &&
+                    this->windowHandle()->startSystemResize(edges))
+                {
+                    return true;
+                }
+                this->resizeEdges_ = edges;
+                this->resizeStartGlobal_ = me->globalPosition().toPoint();
+                this->resizeStartGeometry_ = this->geometry();
+                return true;
+            }
+        }
+    }
+    else if (event->type() == QEvent::MouseMove)
+    {
+        auto *me = static_cast<QMouseEvent *>(event);
+        if (this->resizeEdges_ != Qt::Edges{})
+        {
+            const auto delta =
+                me->globalPosition().toPoint() - this->resizeStartGlobal_;
+            QRect nextGeo = this->resizeStartGeometry_;
+            const int minW = this->minimumWidth();
+            const int minH = this->minimumHeight();
+
+            if (this->resizeEdges_.testFlag(Qt::LeftEdge))
+            {
+                nextGeo.setLeft(
+                    std::min(nextGeo.right() - minW + 1,
+                             this->resizeStartGeometry_.left() + delta.x()));
+            }
+            if (this->resizeEdges_.testFlag(Qt::RightEdge))
+            {
+                nextGeo.setRight(
+                    std::max(nextGeo.left() + minW - 1,
+                             this->resizeStartGeometry_.right() + delta.x()));
+            }
+            if (this->resizeEdges_.testFlag(Qt::TopEdge))
+            {
+                nextGeo.setTop(
+                    std::min(nextGeo.bottom() - minH + 1,
+                             this->resizeStartGeometry_.top() + delta.y()));
+            }
+            if (this->resizeEdges_.testFlag(Qt::BottomEdge))
+            {
+                nextGeo.setBottom(
+                    std::max(nextGeo.top() + minH - 1,
+                             this->resizeStartGeometry_.bottom() + delta.y()));
+            }
+            this->setGeometry(nextGeo);
+            return true;
+        }
+        const auto localPos =
+            this->mapFromGlobal(me->globalPosition().toPoint());
+        this->updateResizeCursor(this->resizeEdgesAt(localPos));
+    }
+    else if (event->type() == QEvent::MouseButtonRelease)
+    {
+        if (this->resizeEdges_ != Qt::Edges{})
+        {
+            this->resizeEdges_ = {};
+            this->updateResizeCursor({});
+            return true;
+        }
+    }
+
+    return DraggablePopup::eventFilter(watched, event);
+}
+
+void TwitchBadgePickerDialog::mousePressEvent(QMouseEvent *event)
+{
+    if (event->button() == Qt::LeftButton)
+    {
+        const auto edges = this->resizeEdgesAt(event->pos());
+        if (edges != Qt::Edges{})
+        {
+            this->userResized_ = true;
+            if (this->windowHandle() != nullptr &&
+                this->windowHandle()->startSystemResize(edges))
+            {
+                event->accept();
+                return;
+            }
+            this->resizeEdges_ = edges;
+            this->resizeStartGlobal_ = event->globalPosition().toPoint();
+            this->resizeStartGeometry_ = this->geometry();
+            event->accept();
+            return;
+        }
+    }
+    DraggablePopup::mousePressEvent(event);
+}
+
+void TwitchBadgePickerDialog::mouseMoveEvent(QMouseEvent *event)
+{
+    if (this->resizeEdges_ != Qt::Edges{})
+    {
+        const auto delta =
+            event->globalPosition().toPoint() - this->resizeStartGlobal_;
+        QRect nextGeo = this->resizeStartGeometry_;
+        const int minW = this->minimumWidth();
+        const int minH = this->minimumHeight();
+        if (this->resizeEdges_.testFlag(Qt::LeftEdge))
+        {
+            nextGeo.setLeft(
+                std::min(nextGeo.right() - minW + 1,
+                         this->resizeStartGeometry_.left() + delta.x()));
+        }
+        if (this->resizeEdges_.testFlag(Qt::RightEdge))
+        {
+            nextGeo.setRight(
+                std::max(nextGeo.left() + minW - 1,
+                         this->resizeStartGeometry_.right() + delta.x()));
+        }
+        if (this->resizeEdges_.testFlag(Qt::TopEdge))
+        {
+            nextGeo.setTop(
+                std::min(nextGeo.bottom() - minH + 1,
+                         this->resizeStartGeometry_.top() + delta.y()));
+        }
+        if (this->resizeEdges_.testFlag(Qt::BottomEdge))
+        {
+            nextGeo.setBottom(
+                std::max(nextGeo.top() + minH - 1,
+                         this->resizeStartGeometry_.bottom() + delta.y()));
+        }
+        this->setGeometry(nextGeo);
+        event->accept();
+        return;
+    }
+    this->updateResizeCursor(this->resizeEdgesAt(event->pos()));
+    DraggablePopup::mouseMoveEvent(event);
+}
+
+void TwitchBadgePickerDialog::mouseReleaseEvent(QMouseEvent *event)
+{
+    if (this->resizeEdges_ != Qt::Edges{})
+    {
+        this->resizeEdges_ = {};
+        this->updateResizeCursor({});
+        event->accept();
+        return;
+    }
+    DraggablePopup::mouseReleaseEvent(event);
 }
 
 void TwitchBadgePickerDialog::showEvent(QShowEvent *event)
@@ -2615,6 +2941,7 @@ void TwitchBadgePickerDialog::rebuildContent()
         this->view_ != View::CyexTv &&
         this->view_ != View::CyexDeck &&
         this->view_ != View::TurtegBot &&
+        this->view_ != View::Thisge &&
         this->view_ != View::Chatlee && this->view_ != View::JilChat &&
         this->view_ != View::Bluzyrino && this->view_ != View::DankChat &&
         this->view_ != View::BadgeHQ && this->view_ != View::SevenOverlay &&
@@ -2667,6 +2994,10 @@ void TwitchBadgePickerDialog::rebuildContent()
     else if (this->view_ == View::TurtegBot)
     {
         this->rebuildTurtegBot();
+    }
+    else if (this->view_ == View::Thisge)
+    {
+        this->rebuildThisge();
     }
     else if (this->view_ == View::Chatlee)
     {
@@ -3213,6 +3544,7 @@ void TwitchBadgePickerDialog::switchView(View view)
     this->cyexTvTabButton_->setChecked(view == View::CyexTv);
     this->cyexDeckTabButton_->setChecked(view == View::CyexDeck);
     this->turtegBotTabButton_->setChecked(view == View::TurtegBot);
+    this->thisgeTabButton_->setChecked(view == View::Thisge);
     this->chatleeTabButton_->setChecked(view == View::Chatlee);
     this->jilChatTabButton_->setChecked(view == View::JilChat);
     this->bluzyrinoTabButton_->setChecked(view == View::Bluzyrino);
@@ -3258,6 +3590,10 @@ void TwitchBadgePickerDialog::switchView(View view)
     else if (view == View::TurtegBot)
     {
         this->loadTurtegBot(false);
+    }
+    else if (view == View::Thisge)
+    {
+        this->loadThisge(false);
     }
     else if (view == View::Chatlee)
     {
@@ -3720,6 +4056,12 @@ void TwitchBadgePickerDialog::setStatus(const QString &text, bool error)
 
 void TwitchBadgePickerDialog::applyPreviewDialogWidth(int contentPixelWidth)
 {
+    if (this->userResized_)
+    {
+        this->applySizeConstraints();
+        return;
+    }
+
     const auto scale = this->scale();
     const int chrome = contentHorizontalChrome(scale);
     // Wide enough for the preview and for every tab label
@@ -4111,6 +4453,15 @@ void TwitchBadgePickerDialog::refreshStyle()
         static_cast<BadgePickerToggleSwitch *>(button)->updateMetrics(rawScale);
     }
 
+    if (this->sizeGrip_ != nullptr)
+    {
+        const int gripSize = scaledMetric(rawScale, 14, 12);
+        this->sizeGrip_->setFixedSize(gripSize, gripSize);
+        this->sizeGrip_->move(this->width() - gripSize,
+                              this->height() - gripSize);
+        this->sizeGrip_->raise();
+    }
+
     const int hMargin = contentHorizontalMargin(rawScale);
     const int vMargin = std::max(3, int(5 * rawScale));
     this->headerWidget_->layout()->setContentsMargins(0, 0, 0, 0);
@@ -4343,13 +4694,15 @@ int TwitchBadgePickerDialog::tabRowsWidth() const
 
 void TwitchBadgePickerDialog::applySizeConstraints()
 {
-    const int requiredW =
-        std::max(1, int(this->scaleIndependentWidth() * this->scale()));
-    const int requiredH =
-        std::max(1, int(this->scaleIndependentHeight() * this->scale()));
-
-    const int minW = std::max(this->minimumWidth(), requiredW);
-    const int minH = std::max(this->minimumHeight(), requiredH);
+    const auto scale = this->scale();
+    int minW = std::max(std::max(1, int(DEFAULT_DIALOG_SIZE.width() * scale)),
+                        this->tabRowsWidth());
+    if (const auto *screen = QGuiApplication::primaryScreen())
+    {
+        const int maxWidth = screen->availableGeometry().width() * 9 / 10;
+        minW = std::min(minW, maxWidth);
+    }
+    const int minH = std::max(1, int(280 * scale));
 
     this->setMinimumSize(minW, minH);
     this->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
@@ -9536,6 +9889,504 @@ void TwitchBadgePickerDialog::selectTurtegBot(const QString &badgeId,
             self->setStatus(
                 QStringLiteral("Could not change TurtegBot badge: %1")
                     .arg(error),
+                true);
+            self->rebuildContent();
+        });
+}
+
+namespace {
+
+QString formatThisgeBadgeId(const QString &id)
+{
+    if (id.startsWith(QStringLiteral("bg_")))
+    {
+        const auto parts = id.mid(3).split(u'_', Qt::SkipEmptyParts);
+        if (parts.size() >= 2)
+        {
+            auto rarity = parts[0];
+            rarity[0] = rarity[0].toUpper();
+            return QStringLiteral("%1 #%2").arg(rarity, parts[1]);
+        }
+    }
+    return id;
+}
+
+}  // namespace
+
+void TwitchBadgePickerDialog::thisgeRequest(
+    const QString &path, const std::optional<QJsonObject> &postBody,
+    const std::function<void(const QJsonObject &data)> &onData,
+    const std::function<void(const QString &error)> &onError)
+{
+    const QPointer<TwitchBadgePickerDialog> self = this;
+    auto req =
+        NetworkRequest(QUrl(QString::fromLatin1(THISGE_API_BASE) + path),
+                       postBody ? NetworkRequestType::Post
+                                : NetworkRequestType::Get)
+            .header("Cookie", "thisge:session=" + this->thisgeCookie_.toUtf8())
+            .header("Origin", THISGE_ORIGIN)
+            .header("Accept", "application/json")
+            .attribute(QNetworkRequest::CookieLoadControlAttribute,
+                       QNetworkRequest::Manual)
+            .attribute(QNetworkRequest::CookieSaveControlAttribute,
+                       QNetworkRequest::Manual)
+            .timeout(15000);
+    if (postBody)
+    {
+        req = std::move(req).json(*postBody);
+    }
+
+    std::move(req)
+        .onSuccess([self, onData, onError](const NetworkResult &result) {
+            if (!self)
+            {
+                return;
+            }
+            const auto obj = result.parseJson();
+            const auto err =
+                obj.value(QStringLiteral("error")).toString().trimmed();
+            if (!err.isEmpty())
+            {
+                onError(err);
+                return;
+            }
+            onData(obj);
+        })
+        .onError([self, onError](const NetworkResult &result) {
+            if (!self)
+            {
+                return;
+            }
+            if (result.status() == 401 || result.status() == 403)
+            {
+                onError(QStringLiteral(
+                    "Your Thisge login expired. Connect it again."));
+                return;
+            }
+            const auto err = result.parseJson()
+                                 .value(QStringLiteral("error"))
+                                 .toString()
+                                 .trimmed();
+            onError(err.isEmpty() ? result.formatError() : err);
+        })
+        .execute();
+}
+
+void TwitchBadgePickerDialog::connectThisge()
+{
+    const auto account = getApp()->getAccounts()->twitch.getCurrent();
+    if (!account || account->isAnon())
+    {
+        this->setStatus(QStringLiteral("Log in with Twitch to connect Thisge."),
+                        true);
+        this->rebuildContent();
+        return;
+    }
+
+    const QPointer<TwitchBadgePickerDialog> self = this;
+    const auto pasted = this->askForToken(
+        QStringLiteral("Thisge"), {}, QString::fromLatin1(THISGE_SITE_URL),
+        QStringLiteral(
+            "1. Click \"Open Thisge\" and sign in there with Twitch.\n"
+            "2. Open the developer tools (F12) and go to Application (or "
+            "Storage), then Cookies, then https://thisge.app (or "
+            "https://api.thisge.app).\n"
+            "3. Copy the value of thisge:session and paste it below.\n\n"
+            "It stays on this device. If your Thisge session expires, connect "
+            "it again."),
+        QStringLiteral("Value of thisge:session"));
+    if (!self || !pasted)
+    {
+        return;
+    }
+
+    const auto sid = sanitizeCookieValue(*pasted, QStringLiteral("thisge:session"));
+    if (sid.isEmpty())
+    {
+        this->setStatus(
+            QStringLiteral("Paste a valid Thisge thisge:session cookie."), true);
+        this->rebuildContent();
+        return;
+    }
+
+    this->thisgeCookie_ = sid;
+    this->thisgeCookieRead_ = true;
+    this->thisgeLoaded_ = false;
+    Credentials::instance().set(QString::fromLatin1(THISGE_CREDENTIAL_PROVIDER),
+                                account->getUserId(), sid);
+    this->setStatus({});
+    this->loadThisge(true);
+}
+
+void TwitchBadgePickerDialog::disconnectThisge()
+{
+    const auto account = getApp()->getAccounts()->twitch.getCurrent();
+    if (account && !account->isAnon())
+    {
+        Credentials::instance().erase(
+            QString::fromLatin1(THISGE_CREDENTIAL_PROVIDER),
+            account->getUserId());
+    }
+    this->thisgeCookie_.clear();
+    this->thisgeLoaded_ = false;
+    this->thisgeBadges_.clear();
+    this->thisgeSelected_.clear();
+    this->setStatus({});
+    this->rebuildContent();
+}
+
+void TwitchBadgePickerDialog::loadThisge(bool force)
+{
+    if (this->thisgeLoading_ || (this->thisgeLoaded_ && !force))
+    {
+        return;
+    }
+
+    const auto account = getApp()->getAccounts()->twitch.getCurrent();
+    if (!account || account->isAnon())
+    {
+        this->setStatus(QStringLiteral("Log in with Twitch to connect Thisge."),
+                        true);
+        this->rebuildContent();
+        return;
+    }
+
+    if (!this->thisgeCookieRead_)
+    {
+        this->thisgeLoading_ = true;
+        this->setStatus(QStringLiteral("Loading Thisge..."));
+        this->rebuildContent();
+        const QPointer<TwitchBadgePickerDialog> self = this;
+        Credentials::instance().get(
+            QString::fromLatin1(THISGE_CREDENTIAL_PROVIDER),
+            account->getUserId(), this, [self](const QString &cookie) {
+                if (!self)
+                {
+                    return;
+                }
+                self->thisgeCookieRead_ = true;
+                self->thisgeCookie_ = cookie;
+                self->thisgeLoading_ = false;
+                self->setStatus({});
+                self->loadThisge(true);
+            });
+        return;
+    }
+
+    if (this->thisgeCookie_.isEmpty())
+    {
+        this->rebuildContent();
+        return;
+    }
+
+    this->thisgeLoading_ = true;
+    this->setStatus(QStringLiteral("Loading Thisge badges..."));
+    this->rebuildContent();
+
+    const QPointer<TwitchBadgePickerDialog> self = this;
+    this->thisgeRequest(
+        QStringLiteral("/badges/mine"), std::nullopt,
+        [self](const QJsonObject &mine) {
+            if (!self)
+            {
+                return;
+            }
+            const auto activeBadgeId =
+                mine.value(QStringLiteral("activeBadgeId")).toString().trimmed();
+            QStringList ownedIds;
+            for (const auto &v :
+                 mine.value(QStringLiteral("badgeIds")).toArray())
+            {
+                const auto id = v.toString().trimmed();
+                if (!id.isEmpty())
+                {
+                    ownedIds.append(id);
+                }
+            }
+
+            auto finishMerge = [self, activeBadgeId,
+                                ownedIds](const QJsonArray &specialBadges) {
+                if (!self)
+                {
+                    return;
+                }
+                self->thisgeBadges_.clear();
+                self->thisgeSelected_ = activeBadgeId;
+                QSet<QString> seen;
+
+                for (const auto &val : specialBadges)
+                {
+                    if (!val.isObject())
+                    {
+                        continue;
+                    }
+                    const auto obj = val.toObject();
+                    const auto id =
+                        obj.value(QStringLiteral("id")).toString().trimmed();
+                    if (id.isEmpty() || seen.contains(id))
+                    {
+                        continue;
+                    }
+                    auto imageUrl = obj.value(QStringLiteral("imageUrl"))
+                                        .toString()
+                                        .trimmed();
+                    if (imageUrl.startsWith(u'/'))
+                    {
+                        imageUrl = QString::fromLatin1(THISGE_ORIGIN) + imageUrl;
+                    }
+                    if (imageUrl.isEmpty())
+                    {
+                        continue;
+                    }
+                    auto name =
+                        obj.value(QStringLiteral("name")).toString().trimmed();
+                    if (name.isEmpty())
+                    {
+                        name = id;
+                    }
+                    seen.insert(id);
+                    self->thisgeBadges_.push_back({
+                        .id = id,
+                        .name = name,
+                        .imageUrl = imageUrl,
+                        .badge = makeSimpleGqlBadge(id, name, imageUrl),
+                    });
+                }
+
+                auto *provider = getApp()->getThisgeBadges();
+                for (const auto &id : ownedIds)
+                {
+                    if (seen.contains(id))
+                    {
+                        continue;
+                    }
+                    const auto imageUrl =
+                        QStringLiteral("https://thisge.app/tgchests/badges/%1.webp")
+                            .arg(id);
+                    QString name =
+                        provider != nullptr ? provider->knownBadgeName(id)
+                                            : QString{};
+                    if (name.isEmpty())
+                    {
+                        name = formatThisgeBadgeId(id);
+                    }
+                    seen.insert(id);
+                    self->thisgeBadges_.push_back({
+                        .id = id,
+                        .name = name,
+                        .imageUrl = imageUrl,
+                        .badge = makeSimpleGqlBadge(id, name, imageUrl),
+                    });
+                }
+
+                self->thisgeLoading_ = false;
+                self->thisgeLoaded_ = true;
+                self->setStatus({});
+                self->rebuildContent();
+            };
+
+            self->thisgeRequest(
+                QStringLiteral("/cosmetics/special"), std::nullopt,
+                [finishMerge](const QJsonObject &special) {
+                    finishMerge(
+                        special.value(QStringLiteral("badges")).toArray());
+                },
+                [finishMerge](const QString &) {
+                    finishMerge({});
+                });
+        },
+        [self](const QString &error) {
+            if (!self)
+            {
+                return;
+            }
+            self->thisgeLoading_ = false;
+            self->thisgeLoaded_ = false;
+            self->setStatus(
+                QStringLiteral("Could not load Thisge badges: %1").arg(error),
+                true);
+            self->rebuildContent();
+        });
+}
+
+void TwitchBadgePickerDialog::rebuildThisge()
+{
+    const bool connected = !this->thisgeCookie_.isEmpty();
+
+    auto *headerRow = new QWidget(this->contentWidget_);
+    auto *header = new QHBoxLayout(headerRow);
+    header->setContentsMargins(0, 0, 0, 0);
+    auto *texts = new QVBoxLayout();
+    texts->setSpacing(0);
+    auto *title = new QLabel(QStringLiteral("Thisge badges"),
+                             this->contentWidget_);
+    title->setObjectName("TwitchBadgePickerSectionLabel");
+    texts->addWidget(title);
+    auto *hint = new QLabel(
+        connected ? QStringLiteral("Click a badge to wear it in chat.")
+                  : QStringLiteral("Connect Thisge to choose your badge."),
+        this->contentWidget_);
+    hint->setWordWrap(true);
+    texts->addWidget(hint);
+    header->addLayout(texts, 1);
+
+    auto *connectButton =
+        new QPushButton(connected ? "Disconnect" : "Connect", headerRow);
+    connectButton->setCursor(Qt::PointingHandCursor);
+    connectButton->setEnabled(!this->thisgeLoading_ && !this->actionInFlight_);
+    QObject::connect(connectButton, &QPushButton::clicked, this,
+                     [this, connected] {
+                         QTimer::singleShot(0, this, [this, connected] {
+                             if (connected)
+                             {
+                                 this->disconnectThisge();
+                             }
+                             else
+                             {
+                                 this->connectThisge();
+                             }
+                         });
+                     });
+    header->addWidget(connectButton, 0, Qt::AlignTop);
+    this->contentLayout_->addWidget(headerRow);
+
+    if (!connected || this->thisgeLoading_ || !this->thisgeLoaded_)
+    {
+        return;
+    }
+
+    if (this->thisgeBadges_.isEmpty())
+    {
+        this->contentLayout_->addWidget(makeEmptyListLabel(
+            QStringLiteral("You don't have any Thisge badges yet."),
+            this->contentWidget_));
+        return;
+    }
+
+    const auto needle = this->searchQuery_.trimmed();
+    const int gridColumns = this->badgeGridColumns();
+    auto *gridWidget = new QWidget(this->contentWidget_);
+    auto *grid = new QGridLayout(gridWidget);
+    grid->setContentsMargins(0, 0, 0, 0);
+    grid->setSpacing(BADGE_GRID_SPACING);
+
+    int row = 0;
+    int col = 0;
+    const auto next = [&] {
+        if (++col >= gridColumns)
+        {
+            col = 0;
+            ++row;
+        }
+    };
+
+    if (needle.isEmpty())
+    {
+        auto *noBadgeTile = new NoBadgeTileButton(gridWidget);
+        noBadgeTile->setToolTip(QStringLiteral("No Thisge badge"));
+        noBadgeTile->setEnabled(!this->actionInFlight_);
+        noBadgeTile->setSelected(this->thisgeSelected_.isEmpty());
+        QObject::connect(noBadgeTile, &QPushButton::clicked, this, [this] {
+            this->selectThisge({}, QStringLiteral("none"), {});
+        });
+        grid->addWidget(noBadgeTile, row, col);
+        next();
+    }
+
+    int shown = 0;
+    for (const auto &opt : std::as_const(this->thisgeBadges_))
+    {
+        if (!badgeMatchesSearch(opt.badge, needle))
+        {
+            continue;
+        }
+        auto *tile = new BadgeTileButton(opt.badge, gridWidget);
+        tile->setSelected(this->thisgeSelected_ == opt.id);
+        tile->setEnabled(!this->actionInFlight_);
+        QObject::connect(tile, &QPushButton::clicked, this, [this, opt] {
+            this->selectThisge(opt.id, opt.name, opt.imageUrl);
+        });
+        grid->addWidget(tile, row, col);
+        ++shown;
+        next();
+    }
+
+    if (shown == 0 && !needle.isEmpty())
+    {
+        gridWidget->deleteLater();
+        this->contentLayout_->addWidget(makeEmptyListLabel(
+            QStringLiteral("No matching badges."), this->contentWidget_));
+        return;
+    }
+
+    this->contentLayout_->addWidget(gridWidget);
+}
+
+void TwitchBadgePickerDialog::selectThisge(const QString &badgeId,
+                                           const QString &name,
+                                           const QString &imageUrl)
+{
+    if (this->actionInFlight_)
+    {
+        return;
+    }
+    const auto account = getApp()->getAccounts()->twitch.getCurrent();
+    if (!account || account->isAnon())
+    {
+        return;
+    }
+
+    const auto loginName = account->getUserName();
+    const auto prev = this->thisgeSelected_;
+    this->thisgeSelected_ = badgeId;
+    this->actionInFlight_ = true;
+    this->setStatus(QStringLiteral("Updating Thisge badge..."));
+    this->rebuildContent();
+
+    const QPointer<TwitchBadgePickerDialog> self = this;
+    const QJsonObject body{
+        {QStringLiteral("badgeId"),
+         badgeId.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(badgeId)},
+    };
+
+    this->thisgeRequest(
+        QStringLiteral("/badges/active"), body,
+        [self, loginName, badgeId, name, imageUrl](const QJsonObject &) {
+            if (!self)
+            {
+                return;
+            }
+            self->thisgeSelected_ = badgeId;
+            if (auto *provider = getApp()->getThisgeBadges())
+            {
+                provider->setUserBadge(
+                    loginName,
+                    badgeId.isEmpty()
+                        ? nullptr
+                        : ThisgeBadges::makeBadge(badgeId, name, imageUrl));
+                provider->reload();
+            }
+            self->actionInFlight_ = false;
+            self->setStatus({});
+            if (self->channel_ != nullptr)
+            {
+                self->channel_->addSystemMessage(
+                    badgeId.isEmpty()
+                        ? QStringLiteral("Thisge badge hidden.")
+                        : QStringLiteral("Thisge badge set to: %1").arg(name));
+            }
+            self->rebuildContent();
+            self->updatePreview();
+        },
+        [self, prev](const QString &error) {
+            if (!self)
+            {
+                return;
+            }
+            self->actionInFlight_ = false;
+            self->thisgeSelected_ = prev;
+            self->setStatus(
+                QStringLiteral("Could not change Thisge badge: %1").arg(error),
                 true);
             self->rebuildContent();
         });

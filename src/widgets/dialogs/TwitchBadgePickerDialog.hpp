@@ -26,6 +26,8 @@ class QPushButton;
 class QScrollArea;
 class QResizeEvent;
 class QShowEvent;
+class QSizeGrip;
+class QMouseEvent;
 class QVBoxLayout;
 
 namespace chatterino {
@@ -59,6 +61,10 @@ protected:
     void scaleChangedEvent(float scale) override;
     void resizeEvent(QResizeEvent *event) override;
     void showEvent(QShowEvent *event) override;
+    bool eventFilter(QObject *watched, QEvent *event) override;
+    void mousePressEvent(QMouseEvent *event) override;
+    void mouseMoveEvent(QMouseEvent *event) override;
+    void mouseReleaseEvent(QMouseEvent *event) override;
 
 private:
     enum class View {
@@ -77,6 +83,7 @@ private:
         CyexTv,
         CyexDeck,
         TurtegBot,
+        Thisge,
         Chatlee,
         JilChat,
         Bluzyrino,
@@ -172,6 +179,16 @@ private:
     void rebuildTurtegBot();
     void selectTurtegBot(const QString &badgeId, const QString &title,
                          const QJsonObject &rawBadge);
+    void thisgeRequest(
+        const QString &path, const std::optional<QJsonObject> &postBody,
+        const std::function<void(const QJsonObject &data)> &onData,
+        const std::function<void(const QString &error)> &onError);
+    void connectThisge();
+    void disconnectThisge();
+    void loadThisge(bool force = false);
+    void rebuildThisge();
+    void selectThisge(const QString &badgeId, const QString &name,
+                      const QString &imageUrl);
     void loadChatleeBadges(bool force = false);
     void rebuildChatleeBadges();
     /// Makes the Chatlee badge `slug` the one worn; none if empty.
@@ -272,6 +289,8 @@ private:
     void selectColor(const QString &color);
     QString authTokenOrMessage();
     void applySizeConstraints();
+    [[nodiscard]] Qt::Edges resizeEdgesAt(const QPoint &pos) const;
+    void updateResizeCursor(Qt::Edges edges);
     /// The dialog width the widest tab row needs to show its labels whole
     int tabRowsWidth() const;
     void updateSearchVisibility();
@@ -301,6 +320,7 @@ private:
     QPushButton *cyexTvTabButton_{};
     QPushButton *cyexDeckTabButton_{};
     QPushButton *turtegBotTabButton_{};
+    QPushButton *thisgeTabButton_{};
     QPushButton *chatleeTabButton_{};
     QPushButton *jilChatTabButton_{};
     QPushButton *bluzyrinoTabButton_{};
@@ -326,6 +346,12 @@ private:
     QWidget *previewWidget_{};
     MessageView *previewView_{};
     QWidget *previewAvatar_{};
+    QSizeGrip *sizeGrip_{};
+    bool userResized_ = false;
+    bool restoringSize_ = false;
+    Qt::Edges resizeEdges_{};
+    QPoint resizeStartGlobal_;
+    QRect resizeStartGeometry_;
     /// The own profile picture, for the preview and the frames
     ImagePtr ownAvatar_;
 
@@ -451,6 +477,19 @@ private:
     bool turtegLoaded_ = false;
     QVector<TurtegBotBadgeOption> turtegBadges_;
     QString turtegSelected_;
+
+    struct ThisgeBadgeOption {
+        QString id;
+        QString name;
+        QString imageUrl;
+        GqlBadge badge;
+    };
+    QString thisgeCookie_;
+    bool thisgeCookieRead_ = false;
+    bool thisgeLoading_ = false;
+    bool thisgeLoaded_ = false;
+    QVector<ThisgeBadgeOption> thisgeBadges_;
+    QString thisgeSelected_;
 
     /// The Chatlee badges the user owns. `badge.id` is the slug.
     QVector<MoltorinoBadgeOption> chatleeBadges_;

@@ -428,6 +428,7 @@ private:
     void appendChattyBadges(const QString &userID, const QString &loginName);
     void appendTurtegBotBadges(const QString &userID);
     void appendFlossChatBadges(const QString &userID);
+    void appendThisgeBadges(const QString &loginName);
     void appendSevenOverlayBadges(const QString &userID);
     void appendBChatBadges(const QString &userID);
     void appendChatleeBadges(const QString &userID);

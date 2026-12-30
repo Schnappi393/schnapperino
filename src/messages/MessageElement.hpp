@@ -203,6 +203,7 @@ enum class CustomBadgeKind : uint8_t {
     Chatty = 5,
     TurtegBot = 6,
     FlossChat = 7,
+    Thisge = 8,
 };
 
 class MessageElement

@@ -1074,6 +1074,8 @@ bool isCustomBadgeEnabled(CustomBadgeKind kind)
             return getSettings()->showBadgesTurtegBot.getValue();
         case CustomBadgeKind::FlossChat:
             return getSettings()->showBadgesFlossChat.getValue();
+        case CustomBadgeKind::Thisge:
+            return getSettings()->showBadgesThisge.getValue();
     }
     return true;
 }

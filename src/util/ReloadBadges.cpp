@@ -37,6 +37,7 @@
 #include "providers/cyex/CyexDeckBadges.hpp"
 #include "providers/cyex/CyexTvBadges.hpp"
 #include "providers/flosschat/FlossChatBadges.hpp"
+#include "providers/thisge/ThisgeBadges.hpp"
 #include "providers/turtegbot/TurtegBotBadges.hpp"
 #include "providers/uchat/UChatBadges.hpp"
 #include "providers/wydios/WydiosBadges.hpp"
@@ -505,6 +506,10 @@ void reloadBadgeProviders(const ChannelPtr &channel)
     if (settings->showBadgesFlossChat)
     {
         app->getFlossChatBadges()->reload(report("FlossChat badges"));
+    }
+    if (settings->showBadgesThisge)
+    {
+        app->getThisgeBadges()->reload(report("Thisge badges"));
     }
     if (settings->showBadgesWydios)
     {

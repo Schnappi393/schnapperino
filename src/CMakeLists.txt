@@ -557,6 +557,8 @@ set(SOURCE_FILES
         providers/cyex/CyexTvBadges.hpp
         providers/flosschat/FlossChatBadges.cpp
         providers/flosschat/FlossChatBadges.hpp
+        providers/thisge/ThisgeBadges.cpp
+        providers/thisge/ThisgeBadges.hpp
         providers/turtegbot/TurtegBotBadges.cpp
         providers/turtegbot/TurtegBotBadges.hpp
         providers/uchat/UChatBadges.cpp
