@@ -1285,6 +1285,81 @@ std::string_view FfzBadgeElement::type() const
     return std::remove_pointer_t<decltype(this)>::TYPE;
 }
 
+// Framed Badge
+FramedBadgeElement::FramedBadgeElement(const EmotePtr &data,
+                                       const EmotePtr &frame,
+                                       MessageElementFlags flags_)
+    : BadgeElement(data, flags_)
+    , frame_(frame)
+{
+}
+
+void FramedBadgeElement::addToContainer(MessageLayoutContainer &container,
+                                        const MessageLayoutContext &ctx)
+{
+    if (!this->matchesFlags(ctx.flags))
+    {
+        return;
+    }
+
+    const auto image =
+        this->emote_->images.getImageOrLoaded(container.getImageScale());
+    if (image->isEmpty())
+    {
+        return;
+    }
+
+    const auto badgeSize = image->size() * container.getScale();
+    if (this->frame_)
+    {
+        const auto frameImage =
+            this->frame_->images.getImageOrLoaded(container.getImageScale());
+        if (!frameImage->isEmpty())
+        {
+            const auto frameSize = frameImage->size() * container.getScale();
+            const QSizeF largestSize(
+                std::max(badgeSize.width(), frameSize.width()),
+                std::max(badgeSize.height(), frameSize.height()));
+            container.addElement(new LayeredImageLayoutElement(
+                *this, {image, frameImage}, {badgeSize, frameSize},
+                largestSize));
+            return;
+        }
+    }
+
+    container.addElement(this->makeImageLayoutElement(image, badgeSize));
+}
+
+std::unique_ptr<MessageElement> FramedBadgeElement::clone() const
+{
+    auto el = std::make_unique<FramedBadgeElement>(this->emote_, this->frame_,
+                                                   this->getFlags());
+    el->cloneFrom(*this);
+    if (this->twitchBadgeSlug_.has_value())
+    {
+        el->setTwitchBadge(*this->twitchBadgeSlug_,
+                           this->twitchBadgeVersion_.value_or(QString()));
+    }
+    return el;
+}
+
+QJsonObject FramedBadgeElement::toJson() const
+{
+    auto base = BadgeElement::toJson();
+    base["type"_L1] = u"FramedBadgeElement"_s;
+    if (this->frame_)
+    {
+        base["frame"_L1] = this->frame_->toJson();
+    }
+
+    return base;
+}
+
+std::string_view FramedBadgeElement::type() const
+{
+    return std::remove_pointer_t<decltype(this)>::TYPE;
+}
+
 // TEXT
 TextElement::TextElement(const QString &text, MessageElementFlags flags,
                          const MessageColor &color, FontStyle style)

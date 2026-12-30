@@ -52,6 +52,7 @@
 #include "providers/bluzyrino/BluzyrinoBadges.hpp"
 #include "providers/bttv/BttvLiveUpdates.hpp"
 #include "providers/chatlee/ChatleeBadges.hpp"
+#include "providers/betterino/BetterinoBadges.hpp"
 #include "providers/chatsen/ChatsenBadges.hpp"
 #include "providers/chatterino/ChatterinoBadges.hpp"
 #include "providers/dankchat/DankChatBadges.hpp"
@@ -245,6 +246,7 @@ Application::Application(Settings &_settings, const Paths &paths,
     , solrinoBadges(new SolrinoBadges)
     , satorinoBadges(new SatorinoBadges)
     , moddexBadges(new ModdexBadges)
+    , betterinoBadges(new BetterinoBadges)
     , bchatBadges(new BChatBadges)
     , wydiosBadges(new WydiosBadges)
     , sevenOverlayBadges(new SevenOverlayBadges)
@@ -342,6 +344,7 @@ void Application::initialize(Settings &settings, const Paths &paths)
     this->solrinoBadges->initialize();
     this->satorinoBadges->initialize();
     this->moddexBadges->initialize();
+    this->betterinoBadges->initialize();
     this->bchatBadges->initialize();
     this->chatleeBadges->initialize();
     this->streamNookBadges->initialize();
@@ -678,6 +681,12 @@ ModdexBadges *Application::getModdexBadges()
 {
     assert(this->moddexBadges);
     return this->moddexBadges.get();
+}
+
+BetterinoBadges *Application::getBetterinoBadges()
+{
+    assert(this->betterinoBadges);
+    return this->betterinoBadges.get();
 }
 
 BChatBadges *Application::getBChatBadges()
@@ -1042,6 +1051,7 @@ void Application::stop()
     this->solrinoBadges.reset();
     this->satorinoBadges.reset();
     this->moddexBadges.reset();
+    this->betterinoBadges.reset();
     this->bchatBadges.reset();
     this->wydiosBadges.reset();
     this->sevenOverlayBadges.reset();

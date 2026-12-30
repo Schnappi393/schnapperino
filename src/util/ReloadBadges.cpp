@@ -12,6 +12,7 @@
 #include "messages/MessageElement.hpp"
 #include "providers/badgehq/BadgeHQBadges.hpp"
 #include "providers/bchat/BChatBadges.hpp"
+#include "providers/betterino/BetterinoBadges.hpp"
 #include "providers/bluzyrino/BluzyrinoBadges.hpp"
 #include "providers/chatlee/ChatleeBadges.hpp"
 #include "providers/chatsen/ChatsenBadges.hpp"
@@ -465,6 +466,10 @@ void reloadBadgeProviders(const ChannelPtr &channel)
     if (settings->showBadgesModdex)
     {
         app->getModdexBadges()->load(report("Moddex badges"));
+    }
+    if (settings->showBadgesBetterino)
+    {
+        app->getBetterinoBadges()->reload(report("Betterino badges"));
     }
     if (settings->showBadgesWydios)
     {

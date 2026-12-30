@@ -37,6 +37,7 @@
 #include "providers/emoji/Emojis.hpp"
 #include "providers/enhancer/EnhancerBadges.hpp"
 #include "providers/ffz/FfzBadges.hpp"
+#include "providers/betterino/BetterinoBadges.hpp"
 #include "providers/ffz/FfzEmotes.hpp"
 #include "providers/ffzap/FfzApBadges.hpp"
 #include "providers/folhinha/FolhinhaBadges.hpp"
@@ -1748,6 +1749,7 @@ void MessageBuilder::refreshThirdPartyBadges(Message &message,
         MessageElementFlag::BadgeSolrino,
         MessageElementFlag::BadgeSatorino,
         MessageElementFlag::BadgeModdex,
+        MessageElementFlag::BadgeBetterino,
         MessageElementFlag::BadgeSevenOverlay,
         MessageElementFlag::BadgeBChat,
         MessageElementFlag::BadgeWydios,
@@ -1777,6 +1779,7 @@ void MessageBuilder::refreshThirdPartyBadges(Message &message,
     builder.appendSolrinoBadges(message.userID);
     builder.appendSatorinoBadges(message.userID);
     builder.appendModdexBadges(message.userID);
+    builder.appendBetterinoBadges(message.userID);
     builder.appendSevenOverlayBadges(message.userID);
     builder.appendBChatBadges(message.userID);
     builder.appendWydiosBadges(message.userID);
@@ -2706,6 +2709,7 @@ std::pair<MessagePtrMut, HighlightAlert> MessageBuilder::makeIrcMessage(
         builder.appendSolrinoBadges(userID);
         builder.appendSatorinoBadges(userID);
         builder.appendModdexBadges(userID);
+        builder.appendBetterinoBadges(userID);
         builder.appendSevenOverlayBadges(userID);
         builder.appendBChatBadges(userID);
         builder.appendWydiosBadges(userID);
@@ -4449,6 +4453,24 @@ void MessageBuilder::appendModdexBadges(const QString &userID)
     }
 }
 
+void MessageBuilder::appendBetterinoBadges(const QString &userID)
+{
+    if (auto badge = getApp()->getBetterinoBadges()->getBadge(userID))
+    {
+        if (badge->frame)
+        {
+            this->emplace<FramedBadgeElement>(
+                badge->badge, badge->frame, MessageElementFlag::BadgeBetterino);
+        }
+        else
+        {
+            this->emplace<BadgeElement>(badge->badge,
+                                        MessageElementFlag::BadgeBetterino);
+        }
+        this->message().externalBadges.emplace_back(badge->badge->name.string);
+    }
+}
+
 void MessageBuilder::appendSevenOverlayBadges(const QString &userID)
 {
     // 7Overlay is asked per user, so not at all while its badges are off
@@ -4868,6 +4890,7 @@ MessagePtr MessageBuilder::makeSelfBadgePreviewMessage(
     builder.appendSolrinoBadges(userId);
     builder.appendSatorinoBadges(userId);
     builder.appendModdexBadges(userId);
+    builder.appendBetterinoBadges(userId);
     builder.appendSevenOverlayBadges(userId);
     builder.appendBChatBadges(userId);
     builder.appendWydiosBadges(userId);

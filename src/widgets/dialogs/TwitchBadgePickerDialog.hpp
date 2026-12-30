@@ -73,6 +73,7 @@ private:
         Moltorino,
         Solrino,
         Satorino,
+        Betterino,
         Chatlee,
         JilChat,
         Bluzyrino,
@@ -126,6 +127,14 @@ private:
         const std::optional<QJsonObject> &post,
         const std::function<void(const QJsonObject &)> &onData,
         const std::function<void(const QString &)> &onError);
+    void loadBetterino(bool force = false);
+    void rebuildBetterino();
+    void applyBetterinoSelected(const QJsonObject &selectedObj);
+    void ensureBetterinoSession(
+        const std::function<void(const QString &)> &onToken,
+        const std::function<void(const QString &)> &onError);
+    void selectBetterino(const QJsonObject &body, const QString &doneMessage,
+                         bool allowReauth = true);
     void loadChatleeBadges(bool force = false);
     void rebuildChatleeBadges();
     /// Makes the Chatlee badge `slug` the one worn; none if empty.
@@ -251,6 +260,7 @@ private:
     QPushButton *moltorinoTabButton_{};
     QPushButton *solrinoTabButton_{};
     QPushButton *satorinoTabButton_{};
+    QPushButton *betterinoTabButton_{};
     QPushButton *chatleeTabButton_{};
     QPushButton *jilChatTabButton_{};
     QPushButton *bluzyrinoTabButton_{};
@@ -328,6 +338,38 @@ private:
     /// Regular (non-cosmetic) equipped artwork IDs in selection-age order
     QStringList satorinoQueue_;
     int satorinoBadgeLimit_ = 1;
+
+    struct BetterinoTomoeOption {
+        int level = 0;
+        GqlBadge badge;
+        QString spinUrl;
+        bool t6Unlocked = false;
+    };
+    struct BetterinoOwnedBadge {
+        int id = 0;
+        QString name;
+        int ownedTomoeLevel = 0;
+        bool t6Unlocked = false;
+        GqlBadge badge;
+        QVector<BetterinoTomoeOption> tomoeLevels;
+    };
+    struct BetterinoSimpleItem {
+        int id = 0;
+        GqlBadge badge;
+    };
+    QString betterinoSessionToken_;
+    QString betterinoSessionUserId_;
+    bool betterinoLoading_ = false;
+    bool betterinoLoaded_ = false;
+    bool betterinoNoAccount_ = false;
+    QVector<BetterinoOwnedBadge> betterinoBadges_;
+    QVector<BetterinoSimpleItem> betterinoCollectors_;
+    QVector<BetterinoSimpleItem> betterinoFrames_;
+    QString betterinoSelectedType_;
+    int betterinoSelectedId_ = 0;
+    int betterinoSelectedTomoe_ = 0;
+    bool betterinoSelectedT6_ = false;
+    int betterinoSelectedFrameId_ = 0;
 
     /// The Chatlee badges the user owns. `badge.id` is the slug.
     QVector<MoltorinoBadgeOption> chatleeBadges_;

@@ -87,7 +87,8 @@ enum class MessageElementFlag : uint64_t {
     // - Homies founder
     // - Homies supporter (both founder & normal)
     // - Homies custom badge
-    BadgeHomies = (1ULL << 61),
+    // (1ULL << 61) reclaimed from unused BadgeHomies for BadgeBetterino
+    BadgeBetterino = (1ULL << 61),
     BadgeHomiesCustom = (1ULL << 35),
     BadgeMoltorino = (1ULL << 34),
 
@@ -122,7 +123,7 @@ enum class MessageElementFlag : uint64_t {
     Badges = BadgeGlobalAuthority | BadgePredictions | BadgeChannelAuthority |
         BadgeSubscription | BadgeVanity | BadgeChatterino | BadgeSevenTV |
         BadgeFfz | BadgeSharedChannel | BadgeBttv | BadgeHomiesSupporter |
-        BadgeHomies | BadgeHomiesCustom | BadgeMoltorino | BadgeFolhinha |
+        BadgeBetterino | BadgeHomiesCustom | BadgeMoltorino | BadgeFolhinha |
         BadgeFfzAp | BadgeDankChat | BadgeJilChat | BadgeChatsen |
         BadgeBluzyrino | BadgeBadgeHQ | BadgeLimerino | BadgeJiltv |
         BadgeStreamNook | BadgeSolrino | BadgeWydios | BadgeChatlee |
@@ -779,6 +780,26 @@ protected:
     MessageLayoutElement *makeImageLayoutElement(const ImagePtr &image,
                                                  QSizeF size) override;
     const QColor color;
+};
+
+class FramedBadgeElement : public BadgeElement
+{
+public:
+    static constexpr std::string_view TYPE = "framed-badge";
+
+    FramedBadgeElement(const EmotePtr &data, const EmotePtr &frame,
+                       MessageElementFlags flags_);
+
+    void addToContainer(MessageLayoutContainer &container,
+                        const MessageLayoutContext &ctx) override;
+
+    std::unique_ptr<MessageElement> clone() const override;
+
+    QJsonObject toJson() const override;
+    std::string_view type() const override;
+
+private:
+    EmotePtr frame_;
 };
 
 // contains a text, formated depending on the preferences

@@ -248,6 +248,12 @@ public:
         return nullptr;
     }
 
+    BetterinoBadges *getBetterinoBadges() override
+    {
+        assert(!"getBetterinoBadges was called without being initialized");
+        return nullptr;
+    }
+
     StreamNookBadges *getStreamNookBadges() override
     {
         assert(!"getStreamNookBadges was called without being initialized");

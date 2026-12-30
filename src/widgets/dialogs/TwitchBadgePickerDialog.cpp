@@ -17,6 +17,7 @@
 #include "messages/layouts/MessageLayoutContext.hpp"
 #include "messages/MessageBuilder.hpp"
 #include "providers/badgehq/BadgeHQBadges.hpp"
+#include "providers/betterino/BetterinoBadges.hpp"
 #include "providers/bluzyrino/BluzyrinoBadges.hpp"
 #include "providers/bttv/BttvUsernameEffects.hpp"
 #include "providers/chatlee/ChatleeBadges.hpp"
@@ -213,6 +214,11 @@ constexpr auto SATORINO_BADGES_FEED_URL =
 constexpr auto SATORINO_SET_BADGE_URL = "https://satorino.satos.cc/api/badge";
 constexpr auto SATORINO_SITE_URL = "https://satorino.satos.cc/badges";
 constexpr auto SATORINO_CREDENTIAL_PROVIDER = "satorino";
+constexpr auto BETTERINO_API_BASE = "https://api.betterino.com/v1";
+constexpr auto BETTERINO_AUTH_TWITCH_URL =
+    "https://api.betterino.com/v1/auth/twitch";
+constexpr auto BETTERINO_SELECT_BADGE_URL =
+    "https://api.betterino.com/v1/users/badges/select";
 
 int scaledSeparatorHeight(float scale)
 {
@@ -2328,6 +2334,8 @@ TwitchBadgePickerDialog::TwitchBadgePickerDialog(TwitchChannel *channel,
         makeTab(jiltvTabRow, "JilTV Font", View::JiltvFonts);
     // Right after the Twitch badges
     tabRows->insertLayout(1, jiltvTabRow);
+    this->betterinoTabButton_ =
+        makeTab(extraTabRow, "Betterino", View::Betterino);
     this->sevenTvBadgeTabButton_ =
         makeTab(extraTabRow, "7TV Badge", View::SevenTvBadges);
     extraTabRow->addWidget(this->colorTabButton_, 1);
@@ -2577,6 +2585,7 @@ void TwitchBadgePickerDialog::rebuildContent()
         this->view_ != View::Bttv && this->view_ != View::BttvEffects &&
         this->view_ != View::Moltorino && this->view_ != View::Solrino &&
         this->view_ != View::Satorino &&
+        this->view_ != View::Betterino &&
         this->view_ != View::Chatlee && this->view_ != View::JilChat &&
         this->view_ != View::Bluzyrino && this->view_ != View::DankChat &&
         this->view_ != View::BadgeHQ && this->view_ != View::SevenOverlay &&
@@ -2613,6 +2622,10 @@ void TwitchBadgePickerDialog::rebuildContent()
     else if (this->view_ == View::Satorino)
     {
         this->rebuildSatorino();
+    }
+    else if (this->view_ == View::Betterino)
+    {
+        this->rebuildBetterino();
     }
     else if (this->view_ == View::Chatlee)
     {
@@ -3155,6 +3168,7 @@ void TwitchBadgePickerDialog::switchView(View view)
     this->moltorinoTabButton_->setChecked(view == View::Moltorino);
     this->solrinoTabButton_->setChecked(view == View::Solrino);
     this->satorinoTabButton_->setChecked(view == View::Satorino);
+    this->betterinoTabButton_->setChecked(view == View::Betterino);
     this->chatleeTabButton_->setChecked(view == View::Chatlee);
     this->jilChatTabButton_->setChecked(view == View::JilChat);
     this->bluzyrinoTabButton_->setChecked(view == View::Bluzyrino);
@@ -3184,6 +3198,10 @@ void TwitchBadgePickerDialog::switchView(View view)
     else if (view == View::Satorino)
     {
         this->loadSatorino(false);
+    }
+    else if (view == View::Betterino)
+    {
+        this->loadBetterino(false);
     }
     else if (view == View::Chatlee)
     {
@@ -6239,6 +6257,907 @@ void TwitchBadgePickerDialog::selectSatorino(const QString &artworkId)
                 true);
             self->rebuildContent();
         });
+}
+
+namespace {
+
+QString pickBetterinoImageUrl(const QJsonObject &obj)
+{
+    for (const QStringView key : {
+             u"animated_url",
+             u"url",
+             u"image_url",
+             u"base_image_url",
+         })
+    {
+        const auto candidate = obj.value(key).toString().trimmed();
+        if (!candidate.isEmpty())
+        {
+            return candidate;
+        }
+    }
+    return {};
+}
+
+GqlBadge makeBetterinoGqlBadge(const QString &id, const QString &title,
+                               const QString &url,
+                               const QString &description = {})
+{
+    return GqlBadge{
+        .id = id,
+        .setID = id,
+        .title = title,
+        .description = description,
+        .image1x = url,
+        .image2x = url,
+        .image4x = url,
+    };
+}
+
+}  // namespace
+
+void TwitchBadgePickerDialog::applyBetterinoSelected(
+    const QJsonObject &selectedObj)
+{
+    if (selectedObj.isEmpty())
+    {
+        this->betterinoSelectedType_ = QStringLiteral("none");
+        this->betterinoSelectedId_ = 0;
+        this->betterinoSelectedTomoe_ = 0;
+        this->betterinoSelectedT6_ = false;
+        this->betterinoSelectedFrameId_ = 0;
+        return;
+    }
+
+    const auto type =
+        selectedObj.value(QStringLiteral("selected_type")).toString().trimmed();
+    if (type.isEmpty() || type == QStringLiteral("none"))
+    {
+        this->betterinoSelectedType_ = QStringLiteral("none");
+        this->betterinoSelectedId_ = 0;
+        this->betterinoSelectedTomoe_ = 0;
+        this->betterinoSelectedT6_ = false;
+        this->betterinoSelectedFrameId_ = 0;
+        return;
+    }
+
+    this->betterinoSelectedType_ = type;
+    int id = 0;
+    if (type == QStringLiteral("user_badge"))
+    {
+        id = selectedObj.value(QStringLiteral("user_badge_id"))
+                 .toInt(selectedObj.value(QStringLiteral("id")).toInt());
+    }
+    else if (type == QStringLiteral("collector_badge"))
+    {
+        id = selectedObj.value(QStringLiteral("collection_tier_id"))
+                 .toInt(selectedObj.value(QStringLiteral("id")).toInt());
+    }
+    else
+    {
+        id = selectedObj.value(QStringLiteral("id")).toInt();
+    }
+    this->betterinoSelectedId_ = id;
+    this->betterinoSelectedTomoe_ =
+        selectedObj.value(QStringLiteral("display_tomoe_level"))
+            .toInt(selectedObj.value(QStringLiteral("tomoe_level")).toInt());
+    this->betterinoSelectedT6_ =
+        selectedObj.value(QStringLiteral("display_t6")).toBool();
+    int frameId = selectedObj.value(QStringLiteral("frame_id")).toInt();
+    if (frameId <= 0 && selectedObj.value(QStringLiteral("frame")).isObject())
+    {
+        frameId = selectedObj.value(QStringLiteral("frame"))
+                      .toObject()
+                      .value(QStringLiteral("id"))
+                      .toInt();
+    }
+    this->betterinoSelectedFrameId_ = frameId > 0 ? frameId : 0;
+}
+
+void TwitchBadgePickerDialog::loadBetterino(bool force)
+{
+    if (this->betterinoLoading_ || (this->betterinoLoaded_ && !force))
+    {
+        return;
+    }
+
+    const auto account = getApp()->getAccounts()->twitch.getCurrent();
+    if (!account || account->isAnon())
+    {
+        this->setStatus(
+            QStringLiteral("Log in with Twitch to pick a Betterino badge."),
+            true);
+        this->rebuildContent();
+        return;
+    }
+
+    this->betterinoLoading_ = true;
+    this->setStatus(QStringLiteral("Loading Betterino badges..."));
+    this->rebuildContent();
+
+    const QPointer<TwitchBadgePickerDialog> self = this;
+    const auto userUrl = QString::fromLatin1(BETTERINO_API_BASE) +
+                         QStringLiteral("/user/") + account->getUserId();
+
+    NetworkRequest(userUrl)
+        .header("Accept", "application/json")
+        .timeout(15000)
+        .onSuccess([self](const NetworkResult &result) {
+            if (!self)
+            {
+                return;
+            }
+            const auto root = result.parseJson();
+            const auto data = root.value(QStringLiteral("data")).toObject();
+
+            self->applyBetterinoSelected(
+                data.value(QStringLiteral("selected_badge")).toObject());
+
+            self->betterinoBadges_.clear();
+            const auto badgesArr = data.value(QStringLiteral("badges")).toArray();
+            for (const auto &value : badgesArr)
+            {
+                if (!value.isObject())
+                {
+                    continue;
+                }
+                const auto obj = value.toObject();
+                const int id =
+                    obj.value(QStringLiteral("user_badge_id"))
+                        .toInt(obj.value(QStringLiteral("id")).toInt());
+                if (id <= 0)
+                {
+                    continue;
+                }
+                auto name = obj.value(QStringLiteral("name")).toString().trimmed();
+                if (name.isEmpty())
+                {
+                    name = obj.value(QStringLiteral("variant_name"))
+                               .toString()
+                               .trimmed();
+                }
+                if (name.isEmpty())
+                {
+                    name = obj.value(QStringLiteral("variant_slug"))
+                               .toString()
+                               .trimmed();
+                }
+                if (name.isEmpty())
+                {
+                    name = QStringLiteral("Badge %1").arg(id);
+                }
+
+                const int ownedTomoe =
+                    obj.value(QStringLiteral("owned_tomoe_level"))
+                        .toInt(obj.value(QStringLiteral("tomoe_level")).toInt());
+                const bool t6Unlocked =
+                    obj.value(QStringLiteral("t6_unlocked")).toBool();
+                const auto badgeUrl = pickBetterinoImageUrl(obj);
+                if (badgeUrl.isEmpty())
+                {
+                    continue;
+                }
+
+                QVector<BetterinoTomoeOption> tomoeLevels;
+                const auto tomoeArr =
+                    obj.value(QStringLiteral("tomoe_levels")).toArray();
+                for (const auto &tVal : tomoeArr)
+                {
+                    if (!tVal.isObject())
+                    {
+                        continue;
+                    }
+                    const auto tObj = tVal.toObject();
+                    const int level =
+                        tObj.value(QStringLiteral("level"))
+                            .toInt(tObj.value(QStringLiteral("tomoe_level"))
+                                       .toInt());
+                    const bool unlocked =
+                        tObj.contains(QStringLiteral("unlocked"))
+                            ? tObj.value(QStringLiteral("unlocked")).toBool()
+                            : (level <= ownedTomoe);
+                    if (!unlocked)
+                    {
+                        continue;
+                    }
+                    const auto tUrl = pickBetterinoImageUrl(tObj);
+                    if (tUrl.isEmpty())
+                    {
+                        continue;
+                    }
+                    auto tLabel =
+                        tObj.value(QStringLiteral("label")).toString().trimmed();
+                    if (tLabel.isEmpty())
+                    {
+                        tLabel = tObj.value(QStringLiteral("name"))
+                                     .toString()
+                                     .trimmed();
+                    }
+                    if (tLabel.isEmpty())
+                    {
+                        tLabel = QStringLiteral("Tomoe %1").arg(level);
+                    }
+                    tomoeLevels.push_back({
+                        .level = level,
+                        .badge = makeBetterinoGqlBadge(
+                            QStringLiteral("%1:t%2").arg(id).arg(level), tLabel,
+                            tUrl),
+                        .spinUrl = tObj.value(QStringLiteral("t6_image_url"))
+                                       .toString()
+                                       .trimmed(),
+                        .t6Unlocked =
+                            tObj.value(QStringLiteral("t6_unlocked")).toBool(),
+                    });
+                }
+                std::ranges::sort(tomoeLevels, [](const auto &a, const auto &b) {
+                    return a.level < b.level;
+                });
+
+                self->betterinoBadges_.push_back({
+                    .id = id,
+                    .name = name,
+                    .ownedTomoeLevel = ownedTomoe,
+                    .t6Unlocked = t6Unlocked,
+                    .badge = makeBetterinoGqlBadge(QString::number(id), name,
+                                                   badgeUrl),
+                    .tomoeLevels = std::move(tomoeLevels),
+                });
+            }
+
+            self->betterinoCollectors_.clear();
+            const auto collectorsArr =
+                data.value(QStringLiteral("unlocked_collector_badges"))
+                    .toArray();
+            for (const auto &value : collectorsArr)
+            {
+                if (!value.isObject())
+                {
+                    continue;
+                }
+                const auto obj = value.toObject();
+                const int id = obj.value(QStringLiteral("id")).toInt();
+                const auto url = pickBetterinoImageUrl(obj);
+                if (id <= 0 || url.isEmpty())
+                {
+                    continue;
+                }
+                const auto name = obj.value(QStringLiteral("name"))
+                                      .toString(QStringLiteral("Collector %1")
+                                                    .arg(id))
+                                      .trimmed();
+                self->betterinoCollectors_.push_back({
+                    .id = id,
+                    .badge = makeBetterinoGqlBadge(
+                        QStringLiteral("collector:%1").arg(id), name, url),
+                });
+            }
+
+            self->betterinoFrames_.clear();
+            const auto framesArr =
+                data.value(QStringLiteral("unlocked_frames")).toArray();
+            for (const auto &value : framesArr)
+            {
+                if (!value.isObject())
+                {
+                    continue;
+                }
+                const auto obj = value.toObject();
+                const int id = obj.value(QStringLiteral("id")).toInt();
+                const auto url = pickBetterinoImageUrl(obj);
+                if (id <= 0 || url.isEmpty())
+                {
+                    continue;
+                }
+                const auto name =
+                    obj.value(QStringLiteral("name"))
+                        .toString(QStringLiteral("Frame %1").arg(id))
+                        .trimmed();
+                self->betterinoFrames_.push_back({
+                    .id = id,
+                    .badge = makeBetterinoGqlBadge(
+                        QStringLiteral("frame:%1").arg(id), name, url),
+                });
+            }
+
+            self->betterinoNoAccount_ = false;
+            self->betterinoLoading_ = false;
+            self->betterinoLoaded_ = true;
+            self->setStatus({});
+            self->rebuildContent();
+        })
+        .onError([self](const NetworkResult &result) {
+            if (!self)
+            {
+                return;
+            }
+            self->betterinoLoading_ = false;
+            if (result.status() == 404)
+            {
+                self->betterinoNoAccount_ = true;
+                self->betterinoLoaded_ = true;
+                self->betterinoBadges_.clear();
+                self->betterinoCollectors_.clear();
+                self->betterinoFrames_.clear();
+                self->applyBetterinoSelected({});
+                self->setStatus({});
+                self->rebuildContent();
+                return;
+            }
+            self->setStatus(
+                QStringLiteral("Could not load Betterino badges: %1")
+                    .arg(result.formatError()),
+                true);
+            self->rebuildContent();
+        })
+        .execute();
+}
+
+void TwitchBadgePickerDialog::ensureBetterinoSession(
+    const std::function<void(const QString &)> &onToken,
+    const std::function<void(const QString &)> &onError)
+{
+    const auto account = getApp()->getAccounts()->twitch.getCurrent();
+    if (!account || account->isAnon())
+    {
+        onError(QStringLiteral("Not logged in with Twitch."));
+        return;
+    }
+
+    const auto userId = account->getUserId();
+    if (!this->betterinoSessionToken_.isEmpty() &&
+        this->betterinoSessionUserId_ == userId)
+    {
+        onToken(this->betterinoSessionToken_);
+        return;
+    }
+
+    const QPointer<TwitchBadgePickerDialog> self = this;
+    NetworkRequest(QString::fromLatin1(BETTERINO_AUTH_TWITCH_URL),
+                   NetworkRequestType::Post)
+        .header("Accept", "application/json")
+        .json(QJsonObject{
+            {QStringLiteral("access_token"), account->getOAuthToken()},
+        })
+        .timeout(15000)
+        .onSuccess([self, userId, onToken, onError](const NetworkResult &result) {
+            if (!self)
+            {
+                return;
+            }
+            const auto root = result.parseJson();
+            const auto token = root.value(QStringLiteral("auth"))
+                                   .toObject()
+                                   .value(QStringLiteral("session_token"))
+                                   .toString()
+                                   .trimmed();
+            if (!root.value(QStringLiteral("success")).toBool() ||
+                token.isEmpty())
+            {
+                const auto err =
+                    root.value(QStringLiteral("error")).toString().trimmed();
+                onError(err.isEmpty()
+                            ? QStringLiteral("Betterino authentication failed.")
+                            : err);
+                return;
+            }
+            self->betterinoSessionToken_ = token;
+            self->betterinoSessionUserId_ = userId;
+            onToken(token);
+        })
+        .onError([self, onError](const NetworkResult &result) {
+            if (!self)
+            {
+                return;
+            }
+            const auto err = result.parseJson()
+                                 .value(QStringLiteral("error"))
+                                 .toString()
+                                 .trimmed();
+            onError(err.isEmpty() ? result.formatError() : err);
+        })
+        .execute();
+}
+
+void TwitchBadgePickerDialog::selectBetterino(const QJsonObject &body,
+                                              const QString &doneMessage,
+                                              bool allowReauth)
+{
+    const auto account = getApp()->getAccounts()->twitch.getCurrent();
+    if (!account || account->isAnon())
+    {
+        return;
+    }
+
+    const auto userId = account->getUserId();
+    this->actionInFlight_ = true;
+    this->rebuildContent();
+
+    const QPointer<TwitchBadgePickerDialog> self = this;
+    this->ensureBetterinoSession(
+        [self, userId, body, doneMessage,
+         allowReauth](const QString &sessionToken) {
+            if (!self)
+            {
+                return;
+            }
+            NetworkRequest(QString::fromLatin1(BETTERINO_SELECT_BADGE_URL),
+                           NetworkRequestType::Post)
+                .header("Accept", "application/json")
+                .header("X-Betterino-Token", sessionToken.toUtf8())
+                .json(body)
+                .timeout(15000)
+                .onSuccess([self, userId, body,
+                            doneMessage](const NetworkResult &result) {
+                    if (!self)
+                    {
+                        return;
+                    }
+                    const auto root = result.parseJson();
+                    if (!root.value(QStringLiteral("success")).toBool())
+                    {
+                        const auto err = root.value(QStringLiteral("error"))
+                                             .toString()
+                                             .trimmed();
+                        self->actionInFlight_ = false;
+                        self->setStatus(
+                            QStringLiteral(
+                                "Could not change Betterino badge: %1")
+                                .arg(err.isEmpty()
+                                         ? QStringLiteral("Unknown error")
+                                         : err),
+                            true);
+                        self->betterinoLoaded_ = false;
+                        self->loadBetterino(true);
+                        return;
+                    }
+
+                    const auto resObj =
+                        root.value(QStringLiteral("result")).toObject();
+                    const auto resType =
+                        resObj.value(QStringLiteral("selected_type"))
+                            .toString();
+                    QJsonObject selected;
+                    if (resType != QStringLiteral("none") &&
+                        resObj.value(QStringLiteral("selected_badge"))
+                            .isObject())
+                    {
+                        selected =
+                            resObj.value(QStringLiteral("selected_badge"))
+                                .toObject();
+                    }
+                    else if (body.value(QStringLiteral("selected_type"))
+                                     .toString() != QStringLiteral("none") &&
+                             root.value(QStringLiteral("selected_badge"))
+                                 .isObject())
+                    {
+                        selected =
+                            root.value(QStringLiteral("selected_badge"))
+                                .toObject();
+                    }
+
+                    self->applyBetterinoSelected(selected);
+                    if (auto *provider = getApp()->getBetterinoBadges())
+                    {
+                        provider->setUserBadge(
+                            userId,
+                            selected.isEmpty()
+                                ? std::nullopt
+                                : BetterinoBadges::parseSelectedBadge(
+                                      selected));
+                    }
+
+                    self->actionInFlight_ = false;
+                    self->setStatus({});
+                    if (self->channel_ != nullptr)
+                    {
+                        self->channel_->addSystemMessage(doneMessage);
+                    }
+                    self->rebuildContent();
+                    self->updatePreview();
+                })
+                .onError([self, body, doneMessage,
+                          allowReauth](const NetworkResult &result) {
+                    if (!self)
+                    {
+                        return;
+                    }
+                    if (result.status() == 401 && allowReauth)
+                    {
+                        self->betterinoSessionToken_.clear();
+                        self->selectBetterino(body, doneMessage, false);
+                        return;
+                    }
+                    self->actionInFlight_ = false;
+                    const auto err = result.parseJson()
+                                         .value(QStringLiteral("error"))
+                                         .toString()
+                                         .trimmed();
+                    self->setStatus(
+                        QStringLiteral("Could not change Betterino badge: %1")
+                            .arg(err.isEmpty() ? result.formatError() : err),
+                        true);
+                    self->rebuildContent();
+                })
+                .execute();
+        },
+        [self](const QString &error) {
+            if (!self)
+            {
+                return;
+            }
+            self->actionInFlight_ = false;
+            self->setStatus(
+                QStringLiteral("Could not authenticate with Betterino: %1")
+                    .arg(error),
+                true);
+            self->rebuildContent();
+        });
+}
+
+void TwitchBadgePickerDialog::rebuildBetterino()
+{
+    if (this->betterinoLoading_ || !this->betterinoLoaded_)
+    {
+        return;
+    }
+
+    if (this->betterinoNoAccount_)
+    {
+        this->contentLayout_->addWidget(makeEmptyListLabel(
+            QStringLiteral("You don't have a Betterino account yet. Sign in "
+                           "on betterino.com to unlock badges."),
+            this->contentWidget_));
+        return;
+    }
+
+    if (this->betterinoBadges_.isEmpty() &&
+        this->betterinoCollectors_.isEmpty())
+    {
+        this->contentLayout_->addWidget(makeEmptyListLabel(
+            QStringLiteral("You don't have any Betterino badges yet. Unlock "
+                           "them on betterino.com."),
+            this->contentWidget_));
+        return;
+    }
+
+    const auto makeUserBadgePayload = [](int id, int level, bool spin,
+                                         int frameId) {
+        QJsonObject obj{
+            {QStringLiteral("selected_type"), QStringLiteral("user_badge")},
+            {QStringLiteral("id"), id},
+            {QStringLiteral("tomoe_level"), level},
+        };
+        if (spin)
+        {
+            obj.insert(QStringLiteral("t6"), true);
+        }
+        if (frameId > 0)
+        {
+            obj.insert(QStringLiteral("frame_id"), frameId);
+        }
+        return obj;
+    };
+
+    const auto makeCollectorPayload = [](int id, int frameId) {
+        QJsonObject obj{
+            {QStringLiteral("selected_type"),
+             QStringLiteral("collector_badge")},
+            {QStringLiteral("id"), id},
+        };
+        if (frameId > 0)
+        {
+            obj.insert(QStringLiteral("frame_id"), frameId);
+        }
+        return obj;
+    };
+
+    const auto addSectionTitle = [this](const QString &text) {
+        auto *label = new QLabel(text, this->contentWidget_);
+        label->setObjectName("TwitchBadgePickerSectionLabel");
+        this->contentLayout_->addWidget(label);
+    };
+
+    const auto needle = this->searchQuery_.trimmed();
+    const int gridColumns = this->badgeGridColumns();
+    const bool nothingSelected =
+        this->betterinoSelectedType_.isEmpty() ||
+        this->betterinoSelectedType_ == QStringLiteral("none");
+
+    // Section 1: Betterino badges
+    addSectionTitle(QStringLiteral("Betterino badges"));
+    auto *gridWidget = new QWidget(this->contentWidget_);
+    auto *grid = new QGridLayout(gridWidget);
+    grid->setContentsMargins(0, 0, 0, 0);
+    grid->setSpacing(BADGE_GRID_SPACING);
+
+    int row = 0;
+    int col = 0;
+    const auto nextCell = [&] {
+        if (++col >= gridColumns)
+        {
+            col = 0;
+            ++row;
+        }
+    };
+
+    if (needle.isEmpty())
+    {
+        auto *noBadgeTile = new NoBadgeTileButton(gridWidget);
+        noBadgeTile->setToolTip(QStringLiteral("No Betterino badge"));
+        noBadgeTile->setEnabled(!this->actionInFlight_);
+        noBadgeTile->setSelected(nothingSelected);
+        QObject::connect(noBadgeTile, &QPushButton::clicked, this, [this] {
+            this->selectBetterino(
+                QJsonObject{{QStringLiteral("selected_type"),
+                             QStringLiteral("none")}},
+                QStringLiteral("Betterino badge hidden."));
+        });
+        grid->addWidget(noBadgeTile, row, col);
+        nextCell();
+    }
+
+    int shownBadges = 0;
+    for (const auto &owned : std::as_const(this->betterinoBadges_))
+    {
+        if (!badgeMatchesSearch(owned.badge, needle))
+        {
+            continue;
+        }
+        auto *tile = new BadgeTileButton(owned.badge, gridWidget);
+        const bool isSelected =
+            this->betterinoSelectedType_ == QStringLiteral("user_badge") &&
+            this->betterinoSelectedId_ == owned.id;
+        tile->setSelected(isSelected);
+        tile->setEnabled(!this->actionInFlight_);
+        QObject::connect(tile, &QPushButton::clicked, this,
+                         [this, owned, isSelected, makeUserBadgePayload] {
+                             const int level =
+                                 isSelected
+                                     ? std::clamp(this->betterinoSelectedTomoe_,
+                                                  0, owned.ownedTomoeLevel)
+                                     : owned.ownedTomoeLevel;
+                             const bool spin =
+                                 isSelected && owned.t6Unlocked &&
+                                 this->betterinoSelectedT6_;
+                             this->selectBetterino(
+                                 makeUserBadgePayload(
+                                     owned.id, level, spin,
+                                     this->betterinoSelectedFrameId_),
+                                 QStringLiteral("Betterino badge set to: %1")
+                                     .arg(owned.name));
+                         });
+        grid->addWidget(tile, row, col);
+        ++shownBadges;
+        nextCell();
+    }
+
+    if (shownBadges == 0 && !needle.isEmpty())
+    {
+        gridWidget->deleteLater();
+        this->contentLayout_->addWidget(makeEmptyListLabel(
+            QStringLiteral("No matching Betterino badges."),
+            this->contentWidget_));
+    }
+    else
+    {
+        this->contentLayout_->addWidget(gridWidget);
+    }
+
+    // Section 2: Tomoe level (for currently selected normal badge)
+    if (this->betterinoSelectedType_ == QStringLiteral("user_badge"))
+    {
+        const auto found = std::ranges::find(
+            this->betterinoBadges_, this->betterinoSelectedId_,
+            &BetterinoOwnedBadge::id);
+        if (found != this->betterinoBadges_.end() &&
+            (found->tomoeLevels.size() > 1 || found->t6Unlocked))
+        {
+            const auto selectedBadge = *found;
+            addSectionTitle(QStringLiteral("Tomoe level"));
+
+            if (selectedBadge.tomoeLevels.size() > 1)
+            {
+                auto *tGridWidget = new QWidget(this->contentWidget_);
+                auto *tGrid = new QGridLayout(tGridWidget);
+                tGrid->setContentsMargins(0, 0, 0, 0);
+                tGrid->setSpacing(BADGE_GRID_SPACING);
+                int tRow = 0;
+                int tCol = 0;
+                for (const auto &opt :
+                     std::as_const(selectedBadge.tomoeLevels))
+                {
+                    auto *tile = new BadgeTileButton(opt.badge, tGridWidget);
+                    tile->setToolTip(
+                        QStringLiteral("Tomoe %1 - %2")
+                            .arg(opt.level)
+                            .arg(opt.badge.title));
+                    tile->setSelected(opt.level ==
+                                      this->betterinoSelectedTomoe_);
+                    tile->setEnabled(!this->actionInFlight_);
+                    QObject::connect(
+                        tile, &QPushButton::clicked, this,
+                        [this, selectedBadge, level = opt.level,
+                         makeUserBadgePayload] {
+                            const bool spin = selectedBadge.t6Unlocked &&
+                                              this->betterinoSelectedT6_;
+                            this->selectBetterino(
+                                makeUserBadgePayload(
+                                    selectedBadge.id, level, spin,
+                                    this->betterinoSelectedFrameId_),
+                                QStringLiteral(
+                                    "Betterino badge set to: %1 (Tomoe %2)")
+                                    .arg(selectedBadge.name)
+                                    .arg(level));
+                        });
+                    tGrid->addWidget(tile, tRow, tCol);
+                    if (++tCol >= gridColumns)
+                    {
+                        tCol = 0;
+                        ++tRow;
+                    }
+                }
+                this->contentLayout_->addWidget(tGridWidget);
+            }
+
+            if (selectedBadge.t6Unlocked)
+            {
+                auto *spinCheck = new QCheckBox(
+                    QStringLiteral("Spin animation (T6)"),
+                    this->contentWidget_);
+                spinCheck->setChecked(this->betterinoSelectedT6_);
+                spinCheck->setEnabled(!this->actionInFlight_);
+                QObject::connect(
+                    spinCheck, &QCheckBox::toggled, this,
+                    [this, selectedBadge, makeUserBadgePayload](bool on) {
+                        const int level =
+                            std::clamp(this->betterinoSelectedTomoe_, 0,
+                                       selectedBadge.ownedTomoeLevel);
+                        this->selectBetterino(
+                            makeUserBadgePayload(
+                                selectedBadge.id, level, on,
+                                this->betterinoSelectedFrameId_),
+                            on ? QStringLiteral(
+                                     "Betterino spin animation enabled.")
+                               : QStringLiteral(
+                                     "Betterino spin animation disabled."));
+                    });
+                this->contentLayout_->addWidget(spinCheck);
+            }
+        }
+    }
+
+    // Section 3: Collector badges
+    if (!this->betterinoCollectors_.isEmpty())
+    {
+        addSectionTitle(QStringLiteral("Collector badges"));
+        auto *cGridWidget = new QWidget(this->contentWidget_);
+        auto *cGrid = new QGridLayout(cGridWidget);
+        cGrid->setContentsMargins(0, 0, 0, 0);
+        cGrid->setSpacing(BADGE_GRID_SPACING);
+        int cRow = 0;
+        int cCol = 0;
+        int shownCollectors = 0;
+        for (const auto &collector : std::as_const(this->betterinoCollectors_))
+        {
+            if (!badgeMatchesSearch(collector.badge, needle))
+            {
+                continue;
+            }
+            auto *tile = new BadgeTileButton(collector.badge, cGridWidget);
+            tile->setSelected(this->betterinoSelectedType_ ==
+                                  QStringLiteral("collector_badge") &&
+                              this->betterinoSelectedId_ == collector.id);
+            tile->setEnabled(!this->actionInFlight_);
+            QObject::connect(
+                tile, &QPushButton::clicked, this,
+                [this, collector, makeCollectorPayload] {
+                    this->selectBetterino(
+                        makeCollectorPayload(collector.id,
+                                             this->betterinoSelectedFrameId_),
+                        QStringLiteral("Betterino badge set to: %1")
+                            .arg(collector.badge.title));
+                });
+            cGrid->addWidget(tile, cRow, cCol);
+            ++shownCollectors;
+            if (++cCol >= gridColumns)
+            {
+                cCol = 0;
+                ++cRow;
+            }
+        }
+        if (shownCollectors == 0 && !needle.isEmpty())
+        {
+            cGridWidget->deleteLater();
+            this->contentLayout_->addWidget(makeEmptyListLabel(
+                QStringLiteral("No matching collector badges."),
+                this->contentWidget_));
+        }
+        else
+        {
+            this->contentLayout_->addWidget(cGridWidget);
+        }
+    }
+
+    // Section 4: Collector frames
+    if (!this->betterinoFrames_.isEmpty())
+    {
+        addSectionTitle(QStringLiteral("Collector frames"));
+        if (nothingSelected)
+        {
+            this->contentLayout_->addWidget(makeEmptyListLabel(
+                QStringLiteral("Select a badge first to apply a frame."),
+                this->contentWidget_));
+        }
+
+        const auto selectFrame = [this, makeUserBadgePayload,
+                                  makeCollectorPayload](int frameId,
+                                                        const QString &name) {
+            if (this->betterinoSelectedType_ == QStringLiteral("user_badge"))
+            {
+                const auto found = std::ranges::find(
+                    this->betterinoBadges_, this->betterinoSelectedId_,
+                    &BetterinoOwnedBadge::id);
+                const bool spin = found != this->betterinoBadges_.end() &&
+                                  found->t6Unlocked &&
+                                  this->betterinoSelectedT6_;
+                this->selectBetterino(
+                    makeUserBadgePayload(this->betterinoSelectedId_,
+                                         this->betterinoSelectedTomoe_, spin,
+                                         frameId),
+                    frameId > 0
+                        ? QStringLiteral("Betterino frame set to: %1").arg(name)
+                        : QStringLiteral("Betterino frame removed."));
+            }
+            else if (this->betterinoSelectedType_ ==
+                     QStringLiteral("collector_badge"))
+            {
+                this->selectBetterino(
+                    makeCollectorPayload(this->betterinoSelectedId_, frameId),
+                    frameId > 0
+                        ? QStringLiteral("Betterino frame set to: %1").arg(name)
+                        : QStringLiteral("Betterino frame removed."));
+            }
+        };
+
+        auto *fGridWidget = new QWidget(this->contentWidget_);
+        auto *fGrid = new QGridLayout(fGridWidget);
+        fGrid->setContentsMargins(0, 0, 0, 0);
+        fGrid->setSpacing(BADGE_GRID_SPACING);
+        int fRow = 0;
+        int fCol = 0;
+        const auto nextFrameCell = [&] {
+            if (++fCol >= gridColumns)
+            {
+                fCol = 0;
+                ++fRow;
+            }
+        };
+
+        auto *noFrameTile = new NoBadgeTileButton(fGridWidget);
+        noFrameTile->setToolTip(QStringLiteral("No frame"));
+        noFrameTile->setEnabled(!this->actionInFlight_ && !nothingSelected);
+        noFrameTile->setSelected(this->betterinoSelectedFrameId_ == 0);
+        QObject::connect(noFrameTile, &QPushButton::clicked, this,
+                         [selectFrame] {
+                             selectFrame(0, {});
+                         });
+        fGrid->addWidget(noFrameTile, fRow, fCol);
+        nextFrameCell();
+
+        for (const auto &frame : std::as_const(this->betterinoFrames_))
+        {
+            auto *tile = new BadgeTileButton(frame.badge, fGridWidget);
+            tile->setSelected(this->betterinoSelectedFrameId_ == frame.id);
+            tile->setEnabled(!this->actionInFlight_ && !nothingSelected);
+            QObject::connect(tile, &QPushButton::clicked, this,
+                             [selectFrame, frame] {
+                                 selectFrame(frame.id, frame.badge.title);
+                             });
+            fGrid->addWidget(tile, fRow, fCol);
+            nextFrameCell();
+        }
+        this->contentLayout_->addWidget(fGridWidget);
+    }
 }
 
 void TwitchBadgePickerDialog::loadJilChatBadges(bool force)

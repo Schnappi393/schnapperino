@@ -1418,6 +1418,11 @@ void GeneralPage::initLayout(GeneralPageView &layout)
         ->setTooltip("Badges worn by Moddex users, updated live. Nothing is "
                      "requested from Moddex while this is off.")
         ->addTo(layout);
+    SettingWidget::checkbox("Betterino", s.showBadgesBetterino)
+        ->addKeywords({"betterino", "badges"})
+        ->setTooltip("Badges worn by Betterino users. Nothing is requested "
+                     "from Betterino while this is off.")
+        ->addTo(layout);
     SettingWidget::checkbox("7Overlay", s.showBadgesSevenOverlay)
         ->addKeywords({"7overlay", "seven overlay"})
         ->setTooltip("The badge a 7Overlay user picked to show, looked up per "
