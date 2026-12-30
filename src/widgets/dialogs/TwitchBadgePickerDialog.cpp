@@ -8,6 +8,7 @@
 #include "common/Credentials.hpp"
 #include "common/network/NetworkRequest.hpp"
 #include "common/network/NetworkResult.hpp"
+#include "common/QLogging.hpp"
 #include "controllers/accounts/AccountController.hpp"
 #include "controllers/emotes/EmoteController.hpp"
 #include "messages/Emote.hpp"
@@ -80,6 +81,7 @@
 #include <QListWidget>
 #include <QLocale>
 #include <QMouseEvent>
+#include <QNetworkRequest>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPointer>
@@ -6300,6 +6302,97 @@ GqlBadge makeBetterinoGqlBadge(const QString &id, const QString &title,
     };
 }
 
+QString sanitizeBetterinoSessionId(const QString &raw)
+{
+    auto sid = raw.trimmed();
+    if (sid.startsWith(QStringLiteral("PHPSESSID="), Qt::CaseInsensitive))
+    {
+        sid = sid.mid(10).trimmed();
+    }
+    const auto semi = sid.indexOf(u';');
+    if (semi >= 0)
+    {
+        sid = sid.left(semi).trimmed();
+    }
+    if (sid.size() >= 2 &&
+        ((sid.front() == u'"' && sid.back() == u'"') ||
+         (sid.front() == u'\'' && sid.back() == u'\'')))
+    {
+        sid = sid.mid(1, sid.size() - 2).trimmed();
+    }
+    return sid;
+}
+
+bool betterinoSelectionConfirmed(const QJsonObject &requestBody,
+                                 const QString &resType,
+                                 const QJsonObject &selected)
+{
+    const auto wantType =
+        requestBody.value(QStringLiteral("selected_type")).toString();
+    if (resType != wantType)
+    {
+        return false;
+    }
+    if (wantType == QStringLiteral("none"))
+    {
+        return selected.isEmpty();
+    }
+    if (selected.isEmpty())
+    {
+        return false;
+    }
+
+    int gotId = 0;
+    if (wantType == QStringLiteral("user_badge"))
+    {
+        gotId = selected.value(QStringLiteral("user_badge_id"))
+                    .toInt(selected.value(QStringLiteral("id")).toInt());
+    }
+    else if (wantType == QStringLiteral("collector_badge"))
+    {
+        gotId = selected.value(QStringLiteral("collection_tier_id"))
+                    .toInt(selected.value(QStringLiteral("id")).toInt());
+    }
+    else
+    {
+        gotId = selected.value(QStringLiteral("id")).toInt();
+    }
+    if (gotId != requestBody.value(QStringLiteral("id")).toInt())
+    {
+        return false;
+    }
+
+    if (requestBody.contains(QStringLiteral("tomoe_level")))
+    {
+        const int gotLevel =
+            selected.value(QStringLiteral("display_tomoe_level"))
+                .toInt(selected.value(QStringLiteral("tomoe_level")).toInt());
+        if (gotLevel != requestBody.value(QStringLiteral("tomoe_level")).toInt())
+        {
+            return false;
+        }
+    }
+
+    if (requestBody.value(QStringLiteral("t6")).toBool() !=
+        selected.value(QStringLiteral("display_t6")).toBool())
+    {
+        return false;
+    }
+
+    const int wantFrame =
+        std::max(0, requestBody.value(QStringLiteral("frame_id")).toInt());
+    int gotFrame = selected.value(QStringLiteral("frame_id")).toInt();
+    if (gotFrame <= 0 && selected.value(QStringLiteral("frame")).isObject())
+    {
+        gotFrame = selected.value(QStringLiteral("frame"))
+                       .toObject()
+                       .value(QStringLiteral("id"))
+                       .toInt();
+    }
+    gotFrame = std::max(0, gotFrame);
+    return gotFrame == wantFrame;
+}
+
 }  // namespace
 
 void TwitchBadgePickerDialog::applyBetterinoSelected(
@@ -6360,236 +6453,233 @@ void TwitchBadgePickerDialog::applyBetterinoSelected(
     this->betterinoSelectedFrameId_ = frameId > 0 ? frameId : 0;
 }
 
-void TwitchBadgePickerDialog::loadBetterino(bool force)
+void TwitchBadgePickerDialog::applyBetterinoUserData(
+    const QJsonObject &data, const QString &twitchUserId, bool preserveStatus)
 {
-    if (this->betterinoLoading_ || (this->betterinoLoaded_ && !force))
+    const auto userObj = data.value(QStringLiteral("user")).toObject();
+    if (userObj.contains(QStringLiteral("can_wear_all")))
     {
-        return;
+        this->betterinoCanWearAll_ =
+            userObj.value(QStringLiteral("can_wear_all")).toBool();
     }
 
-    const auto account = getApp()->getAccounts()->twitch.getCurrent();
-    if (!account || account->isAnon())
+    const auto selectedBadge =
+        data.value(QStringLiteral("selected_badge")).toObject();
+    this->applyBetterinoSelected(selectedBadge);
+    if (auto *provider = getApp()->getBetterinoBadges())
     {
-        this->setStatus(
-            QStringLiteral("Log in with Twitch to pick a Betterino badge."),
-            true);
-        this->rebuildContent();
-        return;
+        if (selectedBadge.isEmpty())
+        {
+            provider->setUserBadge(twitchUserId, std::nullopt);
+        }
+        else if (auto parsed =
+                     BetterinoBadges::parseSelectedBadge(selectedBadge))
+        {
+            provider->setUserBadge(twitchUserId, std::move(parsed));
+        }
     }
 
-    if (!this->betterinoCredentialRead_)
+    this->betterinoBadges_.clear();
+    const auto badgesArr = data.value(QStringLiteral("badges")).toArray();
+    for (const auto &value : badgesArr)
     {
-        this->betterinoLoading_ = true;
-        this->setStatus(QStringLiteral("Loading Betterino..."));
-        this->rebuildContent();
-        Credentials::instance().get(
-            QString::fromLatin1(BETTERINO_CREDENTIAL_PROVIDER),
-            account->getUserId(), this, [this](const QString &cred) {
-                this->betterinoCredentialRead_ = true;
-                this->betterinoCredential_ = cred;
-                this->betterinoCsrf_.clear();
-                this->betterinoLoading_ = false;
-                this->setStatus({});
-                this->loadBetterino(true);
+        if (!value.isObject())
+        {
+            continue;
+        }
+        const auto obj = value.toObject();
+        const int id = obj.value(QStringLiteral("user_badge_id"))
+                           .toInt(obj.value(QStringLiteral("id")).toInt());
+        if (id <= 0)
+        {
+            continue;
+        }
+        auto name = obj.value(QStringLiteral("name")).toString().trimmed();
+        if (name.isEmpty())
+        {
+            name =
+                obj.value(QStringLiteral("variant_name")).toString().trimmed();
+        }
+        if (name.isEmpty())
+        {
+            name =
+                obj.value(QStringLiteral("variant_slug")).toString().trimmed();
+        }
+        if (name.isEmpty())
+        {
+            name = QStringLiteral("Badge %1").arg(id);
+        }
+
+        const int ownedTomoe =
+            obj.value(QStringLiteral("owned_tomoe_level"))
+                .toInt(obj.value(QStringLiteral("tomoe_level")).toInt());
+        const bool t6Unlocked =
+            obj.value(QStringLiteral("t6_unlocked")).toBool();
+        const bool wearAlways =
+            obj.value(QStringLiteral("wear_policy")).toString().trimmed() ==
+            QStringLiteral("always");
+        const auto badgeUrl = pickBetterinoImageUrl(obj);
+        if (badgeUrl.isEmpty())
+        {
+            continue;
+        }
+
+        QVector<BetterinoTomoeOption> tomoeLevels;
+        const auto tomoeArr =
+            obj.value(QStringLiteral("tomoe_levels")).toArray();
+        for (const auto &tVal : tomoeArr)
+        {
+            if (!tVal.isObject())
+            {
+                continue;
+            }
+            const auto tObj = tVal.toObject();
+            const int level =
+                tObj.value(QStringLiteral("level"))
+                    .toInt(tObj.value(QStringLiteral("tomoe_level")).toInt());
+            const bool unlocked =
+                tObj.contains(QStringLiteral("unlocked"))
+                    ? tObj.value(QStringLiteral("unlocked")).toBool()
+                    : (level <= ownedTomoe);
+            if (!unlocked)
+            {
+                continue;
+            }
+            const auto tUrl = pickBetterinoImageUrl(tObj);
+            if (tUrl.isEmpty())
+            {
+                continue;
+            }
+            auto tLabel =
+                tObj.value(QStringLiteral("label")).toString().trimmed();
+            if (tLabel.isEmpty())
+            {
+                tLabel =
+                    tObj.value(QStringLiteral("name")).toString().trimmed();
+            }
+            if (tLabel.isEmpty())
+            {
+                tLabel = QStringLiteral("Tomoe %1").arg(level);
+            }
+            tomoeLevels.push_back({
+                .level = level,
+                .badge = makeBetterinoGqlBadge(
+                    QStringLiteral("%1:t%2").arg(id).arg(level), tLabel, tUrl),
+                .spinUrl = tObj.value(QStringLiteral("t6_image_url"))
+                               .toString()
+                               .trimmed(),
+                .t6Unlocked =
+                    tObj.value(QStringLiteral("t6_unlocked")).toBool(),
             });
-        return;
+        }
+        std::ranges::sort(tomoeLevels, [](const auto &a, const auto &b) {
+            return a.level < b.level;
+        });
+
+        this->betterinoBadges_.push_back({
+            .id = id,
+            .name = name,
+            .ownedTomoeLevel = ownedTomoe,
+            .t6Unlocked = t6Unlocked,
+            .wearAlways = wearAlways,
+            .badge =
+                makeBetterinoGqlBadge(QString::number(id), name, badgeUrl),
+            .tomoeLevels = std::move(tomoeLevels),
+        });
     }
 
-    this->betterinoLoading_ = true;
-    this->setStatus(QStringLiteral("Loading Betterino badges..."));
-    this->rebuildContent();
+    this->betterinoCollectors_.clear();
+    const auto collectorsArr =
+        data.value(QStringLiteral("unlocked_collector_badges")).toArray();
+    for (const auto &value : collectorsArr)
+    {
+        if (!value.isObject())
+        {
+            continue;
+        }
+        const auto obj = value.toObject();
+        const int id = obj.value(QStringLiteral("id")).toInt();
+        const auto url = pickBetterinoImageUrl(obj);
+        if (id <= 0 || url.isEmpty())
+        {
+            continue;
+        }
+        const auto name = obj.value(QStringLiteral("name"))
+                              .toString(QStringLiteral("Collector %1").arg(id))
+                              .trimmed();
+        this->betterinoCollectors_.push_back({
+            .id = id,
+            .badge = makeBetterinoGqlBadge(
+                QStringLiteral("collector:%1").arg(id), name, url),
+        });
+    }
 
+    this->betterinoFrames_.clear();
+    const auto framesArr =
+        data.value(QStringLiteral("unlocked_frames")).toArray();
+    for (const auto &value : framesArr)
+    {
+        if (!value.isObject())
+        {
+            continue;
+        }
+        const auto obj = value.toObject();
+        const int id = obj.value(QStringLiteral("id")).toInt();
+        const auto url = pickBetterinoImageUrl(obj);
+        if (id <= 0 || url.isEmpty())
+        {
+            continue;
+        }
+        const auto name = obj.value(QStringLiteral("name"))
+                              .toString(QStringLiteral("Frame %1").arg(id))
+                              .trimmed();
+        this->betterinoFrames_.push_back({
+            .id = id,
+            .badge = makeBetterinoGqlBadge(QStringLiteral("frame:%1").arg(id),
+                                           name, url),
+        });
+    }
+
+    this->betterinoNoAccount_ = false;
+    this->betterinoLoading_ = false;
+    this->betterinoLoaded_ = true;
+    if (!preserveStatus)
+    {
+        this->setStatus({});
+    }
+    this->rebuildContent();
+    this->updatePreview();
+}
+
+void TwitchBadgePickerDialog::fetchBetterinoPublicUser(
+    const QString &twitchUserId, bool preserveStatus)
+{
     const QPointer<TwitchBadgePickerDialog> self = this;
     const auto userUrl = QString::fromLatin1(BETTERINO_API_BASE) +
-                         QStringLiteral("/user/") + account->getUserId();
+                         QStringLiteral("/user/") + twitchUserId;
 
-    NetworkRequest(userUrl)
-        .header("Accept", "application/json")
-        .timeout(15000)
-        .onSuccess([self](const NetworkResult &result) {
+    auto req = NetworkRequest(QUrl(userUrl))
+                   .header("Accept", "application/json")
+                   .timeout(15000);
+    if (!this->betterinoCredential_.isEmpty() &&
+        !this->betterinoCredential_.startsWith(BETTERINO_COOKIE_PREFIX))
+    {
+        req = std::move(req).header("X-Betterino-Token",
+                                    this->betterinoCredential_.toUtf8());
+    }
+
+    std::move(req)
+        .onSuccess([self, twitchUserId,
+                    preserveStatus](const NetworkResult &result) {
             if (!self)
             {
                 return;
             }
             const auto root = result.parseJson();
             const auto data = root.value(QStringLiteral("data")).toObject();
-
-            self->applyBetterinoSelected(
-                data.value(QStringLiteral("selected_badge")).toObject());
-
-            self->betterinoBadges_.clear();
-            const auto badgesArr = data.value(QStringLiteral("badges")).toArray();
-            for (const auto &value : badgesArr)
-            {
-                if (!value.isObject())
-                {
-                    continue;
-                }
-                const auto obj = value.toObject();
-                const int id =
-                    obj.value(QStringLiteral("user_badge_id"))
-                        .toInt(obj.value(QStringLiteral("id")).toInt());
-                if (id <= 0)
-                {
-                    continue;
-                }
-                auto name = obj.value(QStringLiteral("name")).toString().trimmed();
-                if (name.isEmpty())
-                {
-                    name = obj.value(QStringLiteral("variant_name"))
-                               .toString()
-                               .trimmed();
-                }
-                if (name.isEmpty())
-                {
-                    name = obj.value(QStringLiteral("variant_slug"))
-                               .toString()
-                               .trimmed();
-                }
-                if (name.isEmpty())
-                {
-                    name = QStringLiteral("Badge %1").arg(id);
-                }
-
-                const int ownedTomoe =
-                    obj.value(QStringLiteral("owned_tomoe_level"))
-                        .toInt(obj.value(QStringLiteral("tomoe_level")).toInt());
-                const bool t6Unlocked =
-                    obj.value(QStringLiteral("t6_unlocked")).toBool();
-                const auto badgeUrl = pickBetterinoImageUrl(obj);
-                if (badgeUrl.isEmpty())
-                {
-                    continue;
-                }
-
-                QVector<BetterinoTomoeOption> tomoeLevels;
-                const auto tomoeArr =
-                    obj.value(QStringLiteral("tomoe_levels")).toArray();
-                for (const auto &tVal : tomoeArr)
-                {
-                    if (!tVal.isObject())
-                    {
-                        continue;
-                    }
-                    const auto tObj = tVal.toObject();
-                    const int level =
-                        tObj.value(QStringLiteral("level"))
-                            .toInt(tObj.value(QStringLiteral("tomoe_level"))
-                                       .toInt());
-                    const bool unlocked =
-                        tObj.contains(QStringLiteral("unlocked"))
-                            ? tObj.value(QStringLiteral("unlocked")).toBool()
-                            : (level <= ownedTomoe);
-                    if (!unlocked)
-                    {
-                        continue;
-                    }
-                    const auto tUrl = pickBetterinoImageUrl(tObj);
-                    if (tUrl.isEmpty())
-                    {
-                        continue;
-                    }
-                    auto tLabel =
-                        tObj.value(QStringLiteral("label")).toString().trimmed();
-                    if (tLabel.isEmpty())
-                    {
-                        tLabel = tObj.value(QStringLiteral("name"))
-                                     .toString()
-                                     .trimmed();
-                    }
-                    if (tLabel.isEmpty())
-                    {
-                        tLabel = QStringLiteral("Tomoe %1").arg(level);
-                    }
-                    tomoeLevels.push_back({
-                        .level = level,
-                        .badge = makeBetterinoGqlBadge(
-                            QStringLiteral("%1:t%2").arg(id).arg(level), tLabel,
-                            tUrl),
-                        .spinUrl = tObj.value(QStringLiteral("t6_image_url"))
-                                       .toString()
-                                       .trimmed(),
-                        .t6Unlocked =
-                            tObj.value(QStringLiteral("t6_unlocked")).toBool(),
-                    });
-                }
-                std::ranges::sort(tomoeLevels, [](const auto &a, const auto &b) {
-                    return a.level < b.level;
-                });
-
-                self->betterinoBadges_.push_back({
-                    .id = id,
-                    .name = name,
-                    .ownedTomoeLevel = ownedTomoe,
-                    .t6Unlocked = t6Unlocked,
-                    .badge = makeBetterinoGqlBadge(QString::number(id), name,
-                                                   badgeUrl),
-                    .tomoeLevels = std::move(tomoeLevels),
-                });
-            }
-
-            self->betterinoCollectors_.clear();
-            const auto collectorsArr =
-                data.value(QStringLiteral("unlocked_collector_badges"))
-                    .toArray();
-            for (const auto &value : collectorsArr)
-            {
-                if (!value.isObject())
-                {
-                    continue;
-                }
-                const auto obj = value.toObject();
-                const int id = obj.value(QStringLiteral("id")).toInt();
-                const auto url = pickBetterinoImageUrl(obj);
-                if (id <= 0 || url.isEmpty())
-                {
-                    continue;
-                }
-                const auto name = obj.value(QStringLiteral("name"))
-                                      .toString(QStringLiteral("Collector %1")
-                                                    .arg(id))
-                                      .trimmed();
-                self->betterinoCollectors_.push_back({
-                    .id = id,
-                    .badge = makeBetterinoGqlBadge(
-                        QStringLiteral("collector:%1").arg(id), name, url),
-                });
-            }
-
-            self->betterinoFrames_.clear();
-            const auto framesArr =
-                data.value(QStringLiteral("unlocked_frames")).toArray();
-            for (const auto &value : framesArr)
-            {
-                if (!value.isObject())
-                {
-                    continue;
-                }
-                const auto obj = value.toObject();
-                const int id = obj.value(QStringLiteral("id")).toInt();
-                const auto url = pickBetterinoImageUrl(obj);
-                if (id <= 0 || url.isEmpty())
-                {
-                    continue;
-                }
-                const auto name =
-                    obj.value(QStringLiteral("name"))
-                        .toString(QStringLiteral("Frame %1").arg(id))
-                        .trimmed();
-                self->betterinoFrames_.push_back({
-                    .id = id,
-                    .badge = makeBetterinoGqlBadge(
-                        QStringLiteral("frame:%1").arg(id), name, url),
-                });
-            }
-
-            self->betterinoNoAccount_ = false;
-            self->betterinoLoading_ = false;
-            self->betterinoLoaded_ = true;
-            self->setStatus({});
-            self->rebuildContent();
+            self->applyBetterinoUserData(data, twitchUserId, preserveStatus);
         })
-        .onError([self](const NetworkResult &result) {
+        .onError([self, preserveStatus](const NetworkResult &result) {
             if (!self)
             {
                 return;
@@ -6603,17 +6693,217 @@ void TwitchBadgePickerDialog::loadBetterino(bool force)
                 self->betterinoCollectors_.clear();
                 self->betterinoFrames_.clear();
                 self->applyBetterinoSelected({});
-                self->setStatus({});
+                if (!preserveStatus)
+                {
+                    self->setStatus({});
+                }
                 self->rebuildContent();
                 return;
             }
-            self->setStatus(
-                QStringLiteral("Could not load Betterino badges: %1")
-                    .arg(result.formatError()),
-                true);
-            self->rebuildContent();
+            if (!preserveStatus)
+            {
+                self->setStatus(
+                    QStringLiteral("Could not load Betterino badges: %1")
+                        .arg(result.formatError()),
+                    true);
+                self->rebuildContent();
+            }
         })
         .execute();
+}
+
+void TwitchBadgePickerDialog::loadBetterino(bool force, bool preserveStatus)
+{
+    if (this->betterinoLoading_ || (this->betterinoLoaded_ && !force))
+    {
+        return;
+    }
+
+    const auto account = getApp()->getAccounts()->twitch.getCurrent();
+    if (!account || account->isAnon())
+    {
+        if (!preserveStatus)
+        {
+            this->setStatus(
+                QStringLiteral("Log in with Twitch to pick a Betterino badge."),
+                true);
+        }
+        this->rebuildContent();
+        return;
+    }
+
+    if (!this->betterinoCredentialRead_)
+    {
+        this->betterinoLoading_ = true;
+        if (!preserveStatus)
+        {
+            this->setStatus(QStringLiteral("Loading Betterino..."));
+        }
+        this->rebuildContent();
+        Credentials::instance().get(
+            QString::fromLatin1(BETTERINO_CREDENTIAL_PROVIDER),
+            account->getUserId(), this, [this](const QString &cred) {
+                this->betterinoCredentialRead_ = true;
+                this->betterinoCredential_ = cred;
+                this->betterinoCsrf_.clear();
+                this->betterinoSiteUserId_.clear();
+                this->betterinoCanWearAll_.reset();
+                this->betterinoLoading_ = false;
+                this->setStatus({});
+                this->loadBetterino(true);
+            });
+        return;
+    }
+
+    const bool backgroundRefresh = preserveStatus && this->betterinoLoaded_;
+    this->betterinoLoading_ = true;
+    if (!preserveStatus)
+    {
+        this->setStatus(QStringLiteral("Loading Betterino badges..."));
+    }
+    if (!backgroundRefresh)
+    {
+        this->rebuildContent();
+    }
+
+    const auto twitchUserId = account->getUserId();
+    if (this->betterinoCredential_.startsWith(BETTERINO_COOKIE_PREFIX))
+    {
+        const QPointer<TwitchBadgePickerDialog> self = this;
+        const auto sid =
+            this->betterinoCredential_.mid(BETTERINO_COOKIE_PREFIX.size());
+        const auto sendUserProxy = [self, sid, twitchUserId, preserveStatus](
+                                       const QString &csrf, bool allowRetry,
+                                       auto &&selfRef) -> void {
+            if (!self)
+            {
+                return;
+            }
+            const auto pathId = self->betterinoSiteUserId_.isEmpty()
+                                    ? twitchUserId
+                                    : self->betterinoSiteUserId_;
+            NetworkRequest(QUrl(QString::fromLatin1(BETTERINO_PROXY_URL)),
+                           NetworkRequestType::Post)
+                .header("Cookie", "PHPSESSID=" + sid.toUtf8())
+                .header("X-CSRF-Token", csrf.toUtf8())
+                .header("Origin", BETTERINO_ORIGIN)
+                .header("Referer", BETTERINO_SITE_URL)
+                .attribute(QNetworkRequest::CookieLoadControlAttribute,
+                           QNetworkRequest::Manual)
+                .attribute(QNetworkRequest::CookieSaveControlAttribute,
+                           QNetworkRequest::Manual)
+                .json(QJsonObject{
+                    {QStringLiteral("_path"),
+                     QStringLiteral("/user/") + pathId},
+                    {QStringLiteral("_method"), QStringLiteral("GET")},
+                    {QStringLiteral("_body"), QJsonValue(QJsonValue::Null)},
+                })
+                .timeout(15000)
+                .onSuccess([self, twitchUserId,
+                            preserveStatus](const NetworkResult &result) {
+                    if (!self)
+                    {
+                        return;
+                    }
+                    const auto root = result.parseJson();
+                    if (root.value(QStringLiteral("success")).toBool() &&
+                        root.value(QStringLiteral("data")).isObject())
+                    {
+                        self->applyBetterinoUserData(
+                            root.value(QStringLiteral("data")).toObject(),
+                            twitchUserId, preserveStatus);
+                        return;
+                    }
+                    self->fetchBetterinoPublicUser(twitchUserId,
+                                                   preserveStatus);
+                })
+                .onError([self, sid, twitchUserId, preserveStatus, allowRetry,
+                          selfRef](const NetworkResult &result) mutable {
+                    if (!self)
+                    {
+                        return;
+                    }
+                    if (result.status() == 403 && allowRetry)
+                    {
+                        self->betterinoCsrf_.clear();
+                        self->fetchBetterinoCsrf(
+                            sid,
+                            [self, selfRef](const QString &freshCsrf) mutable {
+                                if (!self)
+                                {
+                                    return;
+                                }
+                                self->betterinoCsrf_ = freshCsrf;
+                                selfRef(freshCsrf, false, selfRef);
+                            },
+                            [self, twitchUserId,
+                             preserveStatus](const QString &error) {
+                                if (!self)
+                                {
+                                    return;
+                                }
+                                if (!preserveStatus)
+                                {
+                                    self->setStatus(error, true);
+                                }
+                                self->fetchBetterinoPublicUser(twitchUserId,
+                                                               true);
+                            });
+                        return;
+                    }
+                    if (result.status() == 401)
+                    {
+                        self->betterinoCsrf_.clear();
+                        if (!preserveStatus)
+                        {
+                            self->setStatus(
+                                QStringLiteral("Your Betterino session expired. "
+                                               "Click Connect to sign in "
+                                               "again."),
+                                true);
+                        }
+                        self->fetchBetterinoPublicUser(twitchUserId, true);
+                        return;
+                    }
+                    self->fetchBetterinoPublicUser(twitchUserId,
+                                                   preserveStatus);
+                })
+                .execute();
+        };
+
+        if (!this->betterinoCsrf_.isEmpty())
+        {
+            sendUserProxy(this->betterinoCsrf_, true, sendUserProxy);
+        }
+        else
+        {
+            this->fetchBetterinoCsrf(
+                sid,
+                [self, sendUserProxy](const QString &csrf) mutable {
+                    if (!self)
+                    {
+                        return;
+                    }
+                    self->betterinoCsrf_ = csrf;
+                    sendUserProxy(csrf, false, sendUserProxy);
+                },
+                [self, twitchUserId, preserveStatus](const QString &error) {
+                    if (!self)
+                    {
+                        return;
+                    }
+                    self->betterinoCsrf_.clear();
+                    if (!preserveStatus)
+                    {
+                        self->setStatus(error, true);
+                    }
+                    self->fetchBetterinoPublicUser(twitchUserId, true);
+                });
+        }
+        return;
+    }
+
+    this->fetchBetterinoPublicUser(twitchUserId, preserveStatus);
 }
 
 void TwitchBadgePickerDialog::fetchBetterinoCsrf(
@@ -6624,6 +6914,10 @@ void TwitchBadgePickerDialog::fetchBetterinoCsrf(
     const QPointer<TwitchBadgePickerDialog> self = this;
     NetworkRequest(QUrl(QString::fromLatin1(BETTERINO_SITE_URL)))
         .header("Cookie", "PHPSESSID=" + phpSessionId.toUtf8())
+        .attribute(QNetworkRequest::CookieLoadControlAttribute,
+                   QNetworkRequest::Manual)
+        .attribute(QNetworkRequest::CookieSaveControlAttribute,
+                   QNetworkRequest::Manual)
         .timeout(15000)
         .onSuccess([self, onSuccess, onError](const NetworkResult &result) {
             if (!self)
@@ -6648,6 +6942,14 @@ void TwitchBadgePickerDialog::fetchBetterinoCsrf(
                 onError(
                     QStringLiteral("Could not read Betterino CSRF token."));
                 return;
+            }
+            static const QRegularExpression userIdRe(
+                QStringLiteral(R"re("userId"\s*:\s*(\d+))re"));
+            const auto userIdMatch = userIdRe.match(html);
+            if (userIdMatch.hasMatch() &&
+                userIdMatch.captured(1).toLongLong() > 0)
+            {
+                self->betterinoSiteUserId_ = userIdMatch.captured(1);
             }
             onSuccess(match.captured(1));
         })
@@ -6716,6 +7018,11 @@ void TwitchBadgePickerDialog::connectBetterino()
         self->betterinoCredential_ = stored;
         self->betterinoCredentialRead_ = true;
         self->betterinoCsrf_ = csrf;
+        if (!stored.startsWith(BETTERINO_COOKIE_PREFIX))
+        {
+            self->betterinoSiteUserId_.clear();
+        }
+        self->betterinoCanWearAll_.reset();
         self->actionInFlight_ = false;
         Credentials::instance().set(
             QString::fromLatin1(BETTERINO_CREDENTIAL_PROVIDER), userId, stored);
@@ -6777,7 +7084,7 @@ void TwitchBadgePickerDialog::connectBetterino()
 
     if (value.startsWith(QStringLiteral("PHPSESSID="), Qt::CaseInsensitive))
     {
-        const auto sid = value.mid(10).trimmed();
+        const auto sid = sanitizeBetterinoSessionId(value);
         this->fetchBetterinoCsrf(
             sid,
             [saveCredential, sid](const QString &csrf) {
@@ -6797,6 +7104,7 @@ void TwitchBadgePickerDialog::connectBetterino()
 
     // Bare string: try exchanging as a Betterino Twitch token first, then
     // fall back to treating it as a PHPSESSID cookie value.
+    const auto sidCandidate = sanitizeBetterinoSessionId(value);
     NetworkRequest(QString::fromLatin1(BETTERINO_AUTH_TWITCH_URL),
                    NetworkRequestType::Post)
         .header("Accept", "application/json")
@@ -6804,7 +7112,8 @@ void TwitchBadgePickerDialog::connectBetterino()
             {QStringLiteral("access_token"), value},
         })
         .timeout(15000)
-        .onSuccess([self, value, saveCredential](const NetworkResult &result) {
+        .onSuccess([self, sidCandidate,
+                    saveCredential](const NetworkResult &result) {
             if (!self)
             {
                 return;
@@ -6822,10 +7131,11 @@ void TwitchBadgePickerDialog::connectBetterino()
                 return;
             }
             self->fetchBetterinoCsrf(
-                value,
-                [saveCredential, value](const QString &csrf) {
-                    saveCredential(BETTERINO_COOKIE_PREFIX.toString() + value,
-                                   csrf);
+                sidCandidate,
+                [saveCredential, sidCandidate](const QString &csrf) {
+                    saveCredential(
+                        BETTERINO_COOKIE_PREFIX.toString() + sidCandidate,
+                        csrf);
                 },
                 [self](const QString &) {
                     if (!self)
@@ -6842,16 +7152,17 @@ void TwitchBadgePickerDialog::connectBetterino()
                     self->rebuildContent();
                 });
         })
-        .onError([self, value, saveCredential](const NetworkResult &) {
+        .onError([self, sidCandidate, saveCredential](const NetworkResult &) {
             if (!self)
             {
                 return;
             }
             self->fetchBetterinoCsrf(
-                value,
-                [saveCredential, value](const QString &csrf) {
-                    saveCredential(BETTERINO_COOKIE_PREFIX.toString() + value,
-                                   csrf);
+                sidCandidate,
+                [saveCredential, sidCandidate](const QString &csrf) {
+                    saveCredential(
+                        BETTERINO_COOKIE_PREFIX.toString() + sidCandidate,
+                        csrf);
                 },
                 [self](const QString &) {
                     if (!self)
@@ -6882,14 +7193,22 @@ void TwitchBadgePickerDialog::disconnectBetterino()
     }
     this->betterinoCredential_.clear();
     this->betterinoCsrf_.clear();
+    this->betterinoSiteUserId_.clear();
+    this->betterinoCanWearAll_.reset();
     this->setStatus({});
     this->rebuildContent();
 }
 
 void TwitchBadgePickerDialog::selectBetterino(const QJsonObject &body,
                                               const QString &doneMessage,
+                                              bool requiresPlan,
                                               bool allowRetry)
 {
+    if (this->actionInFlight_ && allowRetry)
+    {
+        return;
+    }
+
     const auto account = getApp()->getAccounts()->twitch.getCurrent();
     if (!account || account->isAnon())
     {
@@ -6906,11 +7225,12 @@ void TwitchBadgePickerDialog::selectBetterino(const QJsonObject &body,
 
     const auto userId = account->getUserId();
     this->actionInFlight_ = true;
+    this->setStatus(QStringLiteral("Updating Betterino badge..."));
     this->rebuildContent();
 
     const QPointer<TwitchBadgePickerDialog> self = this;
-    const auto handleResponse = [self, userId, body,
-                                 doneMessage](const NetworkResult &result) {
+    const auto handleResponse = [self, userId, body, doneMessage,
+                                 requiresPlan](const NetworkResult &result) {
         if (!self)
         {
             return;
@@ -6920,39 +7240,104 @@ void TwitchBadgePickerDialog::selectBetterino(const QJsonObject &body,
         {
             const auto err =
                 root.value(QStringLiteral("error")).toString().trimmed();
+            qCWarning(chatterinoApp) << "[Betterino] select rejected:" << err;
             self->actionInFlight_ = false;
             self->setStatus(
                 QStringLiteral("Could not change Betterino badge: %1")
                     .arg(err.isEmpty() ? QStringLiteral("Unknown error") : err),
                 true);
-            self->betterinoLoaded_ = false;
-            self->loadBetterino(true);
+            self->rebuildContent();
+            self->loadBetterino(true, true);
             return;
         }
 
-        const auto resObj = root.value(QStringLiteral("result")).toObject();
-        const auto resType =
-            resObj.value(QStringLiteral("selected_type")).toString();
+        const auto resObj =
+            root.value(QStringLiteral("result")).isObject()
+                ? root.value(QStringLiteral("result")).toObject()
+                : (root.value(QStringLiteral("data")).isObject()
+                       ? root.value(QStringLiteral("data")).toObject()
+                       : root);
         QJsonObject selected;
-        if (resType != QStringLiteral("none") &&
-            resObj.value(QStringLiteral("selected_badge")).isObject())
+        if (resObj.value(QStringLiteral("selected_badge")).isObject())
         {
             selected = resObj.value(QStringLiteral("selected_badge")).toObject();
         }
-        else if (body.value(QStringLiteral("selected_type")).toString() !=
-                     QStringLiteral("none") &&
-                 root.value(QStringLiteral("selected_badge")).isObject())
+        auto resType =
+            resObj.value(QStringLiteral("selected_type")).toString().trimmed();
+        if (resType.isEmpty())
         {
-            selected = root.value(QStringLiteral("selected_badge")).toObject();
+            resType = selected.value(QStringLiteral("selected_type"))
+                          .toString()
+                          .trimmed();
+        }
+        if (resType == QStringLiteral("none"))
+        {
+            selected = {};
+        }
+        else if (!selected.isEmpty() &&
+                 !selected.contains(QStringLiteral("selected_type")) &&
+                 !resType.isEmpty())
+        {
+            selected.insert(QStringLiteral("selected_type"), resType);
+        }
+
+        if (!betterinoSelectionConfirmed(body, resType, selected))
+        {
+            qCWarning(chatterinoApp)
+                << "[Betterino] select not confirmed by server; requested type="
+                << body.value(QStringLiteral("selected_type")).toString()
+                << "got type=" << resType;
+            self->applyBetterinoSelected(selected);
+            if (auto *provider = getApp()->getBetterinoBadges())
+            {
+                if (selected.isEmpty())
+                {
+                    provider->setUserBadge(userId, std::nullopt);
+                }
+                else if (auto parsed =
+                             BetterinoBadges::parseSelectedBadge(selected))
+                {
+                    provider->setUserBadge(userId, std::move(parsed));
+                }
+            }
+            self->actionInFlight_ = false;
+            if (requiresPlan ||
+                (self->betterinoCanWearAll_.has_value() &&
+                 !*self->betterinoCanWearAll_ &&
+                 body.value(QStringLiteral("selected_type")).toString() !=
+                     QStringLiteral("none")))
+            {
+                self->setStatus(
+                    QStringLiteral("This badge requires an active Betterino+ "
+                                   "plan to wear."),
+                    true);
+            }
+            else
+            {
+                self->setStatus(
+                    QStringLiteral("Betterino did not confirm the badge "
+                                   "change. Check if this badge requires "
+                                   "Betterino+ or try reconnecting."),
+                    true);
+            }
+            self->rebuildContent();
+            self->updatePreview();
+            self->loadBetterino(true, true);
+            return;
         }
 
         self->applyBetterinoSelected(selected);
         if (auto *provider = getApp()->getBetterinoBadges())
         {
-            provider->setUserBadge(
-                userId, selected.isEmpty()
-                            ? std::nullopt
-                            : BetterinoBadges::parseSelectedBadge(selected));
+            if (selected.isEmpty())
+            {
+                provider->setUserBadge(userId, std::nullopt);
+            }
+            else if (auto parsed =
+                         BetterinoBadges::parseSelectedBadge(selected))
+            {
+                provider->setUserBadge(userId, std::move(parsed));
+            }
         }
 
         self->actionInFlight_ = false;
@@ -6963,24 +7348,30 @@ void TwitchBadgePickerDialog::selectBetterino(const QJsonObject &body,
         }
         self->rebuildContent();
         self->updatePreview();
+        self->loadBetterino(true, true);
     };
 
     if (this->betterinoCredential_.startsWith(BETTERINO_COOKIE_PREFIX))
     {
         const auto sid =
             this->betterinoCredential_.mid(BETTERINO_COOKIE_PREFIX.size());
-        const auto sendProxy = [self, sid, body, doneMessage, allowRetry,
+        const auto sendProxy = [self, sid, body, doneMessage, requiresPlan,
+                                allowRetry,
                                 handleResponse](const QString &csrf) {
             if (!self)
             {
                 return;
             }
-            NetworkRequest(QString::fromLatin1(BETTERINO_PROXY_URL),
+            NetworkRequest(QUrl(QString::fromLatin1(BETTERINO_PROXY_URL)),
                            NetworkRequestType::Post)
                 .header("Cookie", "PHPSESSID=" + sid.toUtf8())
                 .header("X-CSRF-Token", csrf.toUtf8())
                 .header("Origin", BETTERINO_ORIGIN)
                 .header("Referer", BETTERINO_SITE_URL)
+                .attribute(QNetworkRequest::CookieLoadControlAttribute,
+                           QNetworkRequest::Manual)
+                .attribute(QNetworkRequest::CookieSaveControlAttribute,
+                           QNetworkRequest::Manual)
                 .json(QJsonObject{
                     {QStringLiteral("_path"),
                      QStringLiteral("/users/badges/select")},
@@ -6989,7 +7380,7 @@ void TwitchBadgePickerDialog::selectBetterino(const QJsonObject &body,
                 })
                 .timeout(15000)
                 .onSuccess(handleResponse)
-                .onError([self, body, doneMessage,
+                .onError([self, body, doneMessage, requiresPlan,
                           allowRetry](const NetworkResult &result) {
                     if (!self)
                     {
@@ -6998,7 +7389,8 @@ void TwitchBadgePickerDialog::selectBetterino(const QJsonObject &body,
                     if (result.status() == 403 && allowRetry)
                     {
                         self->betterinoCsrf_.clear();
-                        self->selectBetterino(body, doneMessage, false);
+                        self->selectBetterino(body, doneMessage, requiresPlan,
+                                              false);
                         return;
                     }
                     self->actionInFlight_ = false;
@@ -7097,12 +7489,14 @@ void TwitchBadgePickerDialog::selectBetterino(const QJsonObject &body,
 
 void TwitchBadgePickerDialog::rebuildBetterino()
 {
-    if (this->betterinoLoading_ || !this->betterinoLoaded_)
+    if (!this->betterinoLoaded_)
     {
         return;
     }
 
     const bool connected = !this->betterinoCredential_.isEmpty();
+    const bool planRestricted =
+        this->betterinoCanWearAll_.has_value() && !*this->betterinoCanWearAll_;
     auto *headerRow = new QWidget(this->contentWidget_);
     auto *header = new QHBoxLayout(headerRow);
     header->setContentsMargins(0, 0, 0, 0);
@@ -7113,13 +7507,24 @@ void TwitchBadgePickerDialog::rebuildBetterino()
     title->setObjectName("TwitchBadgePickerSectionLabel");
     texts->addWidget(title);
 
-    auto *hint = new QLabel(
-        connected
-            ? QStringLiteral("Click badges, Tomoe levels, or frames to "
-                             "change what you wear in chat.")
-            : QStringLiteral("Connect Betterino to change your badge, Tomoe "
-                             "level, or frame in chat."),
-        this->contentWidget_);
+    QString hintText;
+    if (!connected)
+    {
+        hintText = QStringLiteral("Connect Betterino to change your badge, "
+                                  "Tomoe level, or frame in chat.");
+    }
+    else if (planRestricted)
+    {
+        hintText = QStringLiteral("Click badges to change what you wear in "
+                                  "chat. Some badges require Betterino+ to "
+                                  "wear.");
+    }
+    else
+    {
+        hintText = QStringLiteral("Click badges, Tomoe levels, or frames to "
+                                  "change what you wear in chat.");
+    }
+    auto *hint = new QLabel(hintText, this->contentWidget_);
     hint->setWordWrap(true);
     texts->addWidget(hint);
     header->addLayout(texts, 1);
@@ -7250,25 +7655,30 @@ void TwitchBadgePickerDialog::rebuildBetterino()
         const bool isSelected =
             this->betterinoSelectedType_ == QStringLiteral("user_badge") &&
             this->betterinoSelectedId_ == owned.id;
+        const bool badgeNeedsPlan = planRestricted && !owned.wearAlways;
+        if (badgeNeedsPlan)
+        {
+            tile->setToolTip(
+                QStringLiteral("%1 (Requires Betterino+)").arg(owned.name));
+        }
         tile->setSelected(isSelected);
         tile->setEnabled(!this->actionInFlight_);
-        QObject::connect(tile, &QPushButton::clicked, this,
-                         [this, owned, isSelected, makeUserBadgePayload] {
-                             const int level =
-                                 isSelected
-                                     ? std::clamp(this->betterinoSelectedTomoe_,
-                                                  0, owned.ownedTomoeLevel)
-                                     : owned.ownedTomoeLevel;
-                             const bool spin =
-                                 isSelected && owned.t6Unlocked &&
-                                 this->betterinoSelectedT6_;
-                             this->selectBetterino(
-                                 makeUserBadgePayload(
-                                     owned.id, level, spin,
-                                     this->betterinoSelectedFrameId_),
-                                 QStringLiteral("Betterino badge set to: %1")
-                                     .arg(owned.name));
-                         });
+        QObject::connect(
+            tile, &QPushButton::clicked, this,
+            [this, owned, isSelected, badgeNeedsPlan, makeUserBadgePayload] {
+                const int level =
+                    isSelected ? std::clamp(this->betterinoSelectedTomoe_, 0,
+                                            owned.ownedTomoeLevel)
+                               : owned.ownedTomoeLevel;
+                const bool spin = isSelected && owned.t6Unlocked &&
+                                  this->betterinoSelectedT6_;
+                this->selectBetterino(
+                    makeUserBadgePayload(owned.id, level, spin,
+                                         this->betterinoSelectedFrameId_),
+                    QStringLiteral("Betterino badge set to: %1")
+                        .arg(owned.name),
+                    badgeNeedsPlan);
+            });
         grid->addWidget(tile, row, col);
         ++shownBadges;
         nextCell();
@@ -7296,6 +7706,8 @@ void TwitchBadgePickerDialog::rebuildBetterino()
             (found->tomoeLevels.size() > 1 || found->t6Unlocked))
         {
             const auto selectedBadge = *found;
+            const bool badgeNeedsPlan =
+                planRestricted && !selectedBadge.wearAlways;
             addSectionTitle(QStringLiteral("Tomoe level"));
 
             if (selectedBadge.tomoeLevels.size() > 1)
@@ -7310,16 +7722,20 @@ void TwitchBadgePickerDialog::rebuildBetterino()
                      std::as_const(selectedBadge.tomoeLevels))
                 {
                     auto *tile = new BadgeTileButton(opt.badge, tGridWidget);
-                    tile->setToolTip(
-                        QStringLiteral("Tomoe %1 - %2")
-                            .arg(opt.level)
-                            .arg(opt.badge.title));
+                    auto tip = QStringLiteral("Tomoe %1 - %2")
+                                   .arg(opt.level)
+                                   .arg(opt.badge.title);
+                    if (badgeNeedsPlan)
+                    {
+                        tip += QStringLiteral(" (Requires Betterino+)");
+                    }
+                    tile->setToolTip(tip);
                     tile->setSelected(opt.level ==
                                       this->betterinoSelectedTomoe_);
                     tile->setEnabled(!this->actionInFlight_);
                     QObject::connect(
                         tile, &QPushButton::clicked, this,
-                        [this, selectedBadge, level = opt.level,
+                        [this, selectedBadge, level = opt.level, badgeNeedsPlan,
                          makeUserBadgePayload] {
                             const bool spin = selectedBadge.t6Unlocked &&
                                               this->betterinoSelectedT6_;
@@ -7330,7 +7746,8 @@ void TwitchBadgePickerDialog::rebuildBetterino()
                                 QStringLiteral(
                                     "Betterino badge set to: %1 (Tomoe %2)")
                                     .arg(selectedBadge.name)
-                                    .arg(level));
+                                    .arg(level),
+                                badgeNeedsPlan);
                         });
                     tGrid->addWidget(tile, tRow, tCol);
                     if (++tCol >= gridColumns)
@@ -7351,7 +7768,8 @@ void TwitchBadgePickerDialog::rebuildBetterino()
                 spinCheck->setEnabled(!this->actionInFlight_);
                 QObject::connect(
                     spinCheck, &QCheckBox::toggled, this,
-                    [this, selectedBadge, makeUserBadgePayload](bool on) {
+                    [this, selectedBadge, badgeNeedsPlan,
+                     makeUserBadgePayload](bool on) {
                         const int level =
                             std::clamp(this->betterinoSelectedTomoe_, 0,
                                        selectedBadge.ownedTomoeLevel);
@@ -7362,7 +7780,8 @@ void TwitchBadgePickerDialog::rebuildBetterino()
                             on ? QStringLiteral(
                                      "Betterino spin animation enabled.")
                                : QStringLiteral(
-                                     "Betterino spin animation disabled."));
+                                     "Betterino spin animation disabled."),
+                            badgeNeedsPlan);
                     });
                 this->contentLayout_->addWidget(spinCheck);
             }
@@ -7387,18 +7806,24 @@ void TwitchBadgePickerDialog::rebuildBetterino()
                 continue;
             }
             auto *tile = new BadgeTileButton(collector.badge, cGridWidget);
+            if (planRestricted)
+            {
+                tile->setToolTip(QStringLiteral("%1 (Requires Betterino+)")
+                                     .arg(collector.badge.title));
+            }
             tile->setSelected(this->betterinoSelectedType_ ==
                                   QStringLiteral("collector_badge") &&
                               this->betterinoSelectedId_ == collector.id);
             tile->setEnabled(!this->actionInFlight_);
             QObject::connect(
                 tile, &QPushButton::clicked, this,
-                [this, collector, makeCollectorPayload] {
+                [this, collector, planRestricted, makeCollectorPayload] {
                     this->selectBetterino(
                         makeCollectorPayload(collector.id,
                                              this->betterinoSelectedFrameId_),
                         QStringLiteral("Betterino badge set to: %1")
-                            .arg(collector.badge.title));
+                            .arg(collector.badge.title),
+                        planRestricted);
                 });
             cGrid->addWidget(tile, cRow, cCol);
             ++shownCollectors;
@@ -7432,9 +7857,10 @@ void TwitchBadgePickerDialog::rebuildBetterino()
                 this->contentWidget_));
         }
 
-        const auto selectFrame = [this, makeUserBadgePayload,
+        const auto selectFrame = [this, planRestricted, makeUserBadgePayload,
                                   makeCollectorPayload](int frameId,
                                                         const QString &name) {
+            const bool frameNeedsPlan = frameId > 0 && planRestricted;
             if (this->betterinoSelectedType_ == QStringLiteral("user_badge"))
             {
                 const auto found = std::ranges::find(
@@ -7443,13 +7869,17 @@ void TwitchBadgePickerDialog::rebuildBetterino()
                 const bool spin = found != this->betterinoBadges_.end() &&
                                   found->t6Unlocked &&
                                   this->betterinoSelectedT6_;
+                const bool badgeNeedsPlan =
+                    planRestricted && found != this->betterinoBadges_.end() &&
+                    !found->wearAlways;
                 this->selectBetterino(
                     makeUserBadgePayload(this->betterinoSelectedId_,
                                          this->betterinoSelectedTomoe_, spin,
                                          frameId),
                     frameId > 0
                         ? QStringLiteral("Betterino frame set to: %1").arg(name)
-                        : QStringLiteral("Betterino frame removed."));
+                        : QStringLiteral("Betterino frame removed."),
+                    frameNeedsPlan || badgeNeedsPlan);
             }
             else if (this->betterinoSelectedType_ ==
                      QStringLiteral("collector_badge"))
@@ -7458,7 +7888,8 @@ void TwitchBadgePickerDialog::rebuildBetterino()
                     makeCollectorPayload(this->betterinoSelectedId_, frameId),
                     frameId > 0
                         ? QStringLiteral("Betterino frame set to: %1").arg(name)
-                        : QStringLiteral("Betterino frame removed."));
+                        : QStringLiteral("Betterino frame removed."),
+                    planRestricted);
             }
         };
 
@@ -7490,6 +7921,11 @@ void TwitchBadgePickerDialog::rebuildBetterino()
         for (const auto &frame : std::as_const(this->betterinoFrames_))
         {
             auto *tile = new BadgeTileButton(frame.badge, fGridWidget);
+            if (planRestricted)
+            {
+                tile->setToolTip(QStringLiteral("%1 (Requires Betterino+)")
+                                     .arg(frame.badge.title));
+            }
             tile->setSelected(this->betterinoSelectedFrameId_ == frame.id);
             tile->setEnabled(!this->actionInFlight_ && !nothingSelected);
             QObject::connect(tile, &QPushButton::clicked, this,

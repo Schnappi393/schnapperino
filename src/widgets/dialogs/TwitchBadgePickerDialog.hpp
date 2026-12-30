@@ -127,9 +127,14 @@ private:
         const std::optional<QJsonObject> &post,
         const std::function<void(const QJsonObject &)> &onData,
         const std::function<void(const QString &)> &onError);
-    void loadBetterino(bool force = false);
+    void loadBetterino(bool force = false, bool preserveStatus = false);
     void rebuildBetterino();
     void applyBetterinoSelected(const QJsonObject &selectedObj);
+    void applyBetterinoUserData(const QJsonObject &data,
+                                const QString &twitchUserId,
+                                bool preserveStatus);
+    void fetchBetterinoPublicUser(const QString &twitchUserId,
+                                  bool preserveStatus);
     void connectBetterino();
     void disconnectBetterino();
     void fetchBetterinoCsrf(
@@ -137,7 +142,7 @@ private:
         const std::function<void(const QString &csrf)> &onSuccess,
         const std::function<void(const QString &error)> &onError);
     void selectBetterino(const QJsonObject &body, const QString &doneMessage,
-                         bool allowRetry = true);
+                         bool requiresPlan = false, bool allowRetry = true);
     void loadChatleeBadges(bool force = false);
     void rebuildChatleeBadges();
     /// Makes the Chatlee badge `slug` the one worn; none if empty.
@@ -353,6 +358,7 @@ private:
         QString name;
         int ownedTomoeLevel = 0;
         bool t6Unlocked = false;
+        bool wearAlways = true;
         GqlBadge badge;
         QVector<BetterinoTomoeOption> tomoeLevels;
     };
@@ -363,6 +369,8 @@ private:
     QString betterinoCredential_;
     bool betterinoCredentialRead_ = false;
     QString betterinoCsrf_;
+    QString betterinoSiteUserId_;
+    std::optional<bool> betterinoCanWearAll_;
     bool betterinoLoading_ = false;
     bool betterinoLoaded_ = false;
     bool betterinoNoAccount_ = false;
