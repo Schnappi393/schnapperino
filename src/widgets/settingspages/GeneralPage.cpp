@@ -1433,6 +1433,32 @@ void GeneralPage::initLayout(GeneralPageView &layout)
         ->setTooltip("Badges from UChat / unii.dev. Nothing is requested "
                      "from api.unii.dev while this is off.")
         ->addTo(layout);
+    SettingWidget::checkbox("cyex.tv", s.showBadgesCyexTv)
+        ->addKeywords({"cyex", "cyextv", "cyex.tv", "badges"})
+        ->setTooltip("Badges worn by cyex.tv users (Twitch and Kick). Nothing "
+                     "is requested from api.cyex.tv while this is off.")
+        ->addTo(layout);
+    SettingWidget::checkbox("cyex deck", s.showBadgesCyexDeck)
+        ->addKeywords({"cyex", "cyexdeck", "cyex deck", "deck", "badges"})
+        ->setTooltip("Supporter and founder badges from cyex deck. Nothing is "
+                     "requested from api.cyex.tv while this is off.")
+        ->addTo(layout);
+    SettingWidget::checkbox("Chatty", s.showBadgesChatty)
+        ->addKeywords({"chatty", "tduva", "badges"})
+        ->setTooltip("Developer and supporter badges from Chatty "
+                     "(tduva.com/res/badges). Nothing is requested while this "
+                     "is off.")
+        ->addTo(layout);
+    SettingWidget::checkbox("TurtegBot", s.showBadgesTurtegBot)
+        ->addKeywords({"turteg", "turtegbot", "xslash", "badges"})
+        ->setTooltip("Badges from TurtegBot (turteg-api.xslash.ovh). Nothing "
+                     "is requested while this is off.")
+        ->addTo(layout);
+    SettingWidget::checkbox("FlossChat", s.showBadgesFlossChat)
+        ->addKeywords({"flosschat", "floss", "badges"})
+        ->setTooltip("Badges from FlossChat (flosschat.app/api/v1/badges). "
+                     "Nothing is requested while this is off.")
+        ->addTo(layout);
     SettingWidget::checkbox("7Overlay", s.showBadgesSevenOverlay)
         ->addKeywords({"7overlay", "seven overlay"})
         ->setTooltip("The badge a 7Overlay user picked to show, looked up per "

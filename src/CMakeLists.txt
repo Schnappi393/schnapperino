@@ -549,6 +549,16 @@ set(SOURCE_FILES
         providers/solrino/SolrinoBadges.cpp
         providers/solrino/SolrinoBadges.hpp
         providers/streamnook/StreamNookBadges.cpp
+        providers/chatty/ChattyBadges.cpp
+        providers/chatty/ChattyBadges.hpp
+        providers/cyex/CyexDeckBadges.cpp
+        providers/cyex/CyexDeckBadges.hpp
+        providers/cyex/CyexTvBadges.cpp
+        providers/cyex/CyexTvBadges.hpp
+        providers/flosschat/FlossChatBadges.cpp
+        providers/flosschat/FlossChatBadges.hpp
+        providers/turtegbot/TurtegBotBadges.cpp
+        providers/turtegbot/TurtegBotBadges.hpp
         providers/uchat/UChatBadges.cpp
         providers/uchat/UChatBadges.hpp
         providers/wrapped/WrappedStats.cpp

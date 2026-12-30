@@ -266,6 +266,36 @@ public:
         return nullptr;
     }
 
+    CyexTvBadges *getCyexTvBadges() override
+    {
+        assert(!"getCyexTvBadges was called without being initialized");
+        return nullptr;
+    }
+
+    CyexDeckBadges *getCyexDeckBadges() override
+    {
+        assert(!"getCyexDeckBadges was called without being initialized");
+        return nullptr;
+    }
+
+    ChattyBadges *getChattyBadges() override
+    {
+        assert(!"getChattyBadges was called without being initialized");
+        return nullptr;
+    }
+
+    TurtegBotBadges *getTurtegBotBadges() override
+    {
+        assert(!"getTurtegBotBadges was called without being initialized");
+        return nullptr;
+    }
+
+    FlossChatBadges *getFlossChatBadges() override
+    {
+        assert(!"getFlossChatBadges was called without being initialized");
+        return nullptr;
+    }
+
     StreamNookBadges *getStreamNookBadges() override
     {
         assert(!"getStreamNookBadges was called without being initialized");

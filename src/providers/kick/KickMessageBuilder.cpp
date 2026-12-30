@@ -21,6 +21,7 @@
 #include "providers/seventv/SeventvEmotes.hpp"
 #include "providers/seventv/SeventvPersonalEmotes.hpp"
 #include "providers/twitch/TwitchBadge.hpp"
+#include "providers/cyex/CyexTvBadges.hpp"
 #include "providers/uchat/UChatBadges.hpp"
 #include "singletons/Resources.hpp"
 #include "singletons/Settings.hpp"
@@ -460,6 +461,21 @@ void appendKickUChatBadges(KickMessageBuilder &builder)
     }
 }
 
+void appendKickCyexTvBadges(KickMessageBuilder &builder)
+{
+    if (!getSettings()->showBadgesCyexTv)
+    {
+        return;
+    }
+    if (auto badge = getApp()->getCyexTvBadges()->getKickBadge(builder.senderID))
+    {
+        auto *el = builder.emplace<BadgeElement>(
+            *badge, MessageElementFlag::BadgeExtra);
+        el->setCustomBadgeKind(CustomBadgeKind::CyexTv);
+        builder->externalBadges.emplace_back((*badge)->name.string);
+    }
+}
+
 HighlightAlert processHighlights(KickMessageBuilder &builder,
                                  const MessageParseArgs &args)
 {
@@ -586,6 +602,7 @@ std::pair<MessagePtrMut, HighlightAlert> KickMessageBuilder::makeChatMessage(
     appendKickBadges(builder, identity["badges"].toArray());
     appendChatterinoBadge(builder);
     appendKickUChatBadges(builder);
+    appendKickCyexTvBadges(builder);
     appendSeventvBadge(builder);
 
     builder.appendUsername(identity);

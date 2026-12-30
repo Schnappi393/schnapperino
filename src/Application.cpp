@@ -79,6 +79,11 @@
 #include "providers/solrino/SolrinoBadges.hpp"
 #include "providers/streamnook/StreamNookBadges.hpp"
 #include "providers/supibot/SupibotCommands.hpp"
+#include "providers/chatty/ChattyBadges.hpp"
+#include "providers/cyex/CyexDeckBadges.hpp"
+#include "providers/cyex/CyexTvBadges.hpp"
+#include "providers/flosschat/FlossChatBadges.hpp"
+#include "providers/turtegbot/TurtegBotBadges.hpp"
 #include "providers/uchat/UChatBadges.hpp"
 #include "providers/twitch/ChannelPointReward.hpp"
 #include "providers/twitch/PubSubManager.hpp"
@@ -251,6 +256,11 @@ Application::Application(Settings &_settings, const Paths &paths,
     , betterinoBadges(new BetterinoBadges)
     , polandBotBadges(new PolandBotBadges)
     , uchatBadges(new UChatBadges)
+    , cyexTvBadges(new CyexTvBadges)
+    , cyexDeckBadges(new CyexDeckBadges)
+    , chattyBadges(new ChattyBadges)
+    , turtegBotBadges(new TurtegBotBadges)
+    , flossChatBadges(new FlossChatBadges)
     , bchatBadges(new BChatBadges)
     , wydiosBadges(new WydiosBadges)
     , sevenOverlayBadges(new SevenOverlayBadges)
@@ -351,6 +361,11 @@ void Application::initialize(Settings &settings, const Paths &paths)
     this->betterinoBadges->initialize();
     this->polandBotBadges->initialize();
     this->uchatBadges->initialize();
+    this->cyexTvBadges->initialize();
+    this->cyexDeckBadges->initialize();
+    this->chattyBadges->initialize();
+    this->turtegBotBadges->initialize();
+    this->flossChatBadges->initialize();
     this->bchatBadges->initialize();
     this->chatleeBadges->initialize();
     this->streamNookBadges->initialize();
@@ -705,6 +720,36 @@ UChatBadges *Application::getUChatBadges()
 {
     assert(this->uchatBadges);
     return this->uchatBadges.get();
+}
+
+CyexTvBadges *Application::getCyexTvBadges()
+{
+    assert(this->cyexTvBadges);
+    return this->cyexTvBadges.get();
+}
+
+CyexDeckBadges *Application::getCyexDeckBadges()
+{
+    assert(this->cyexDeckBadges);
+    return this->cyexDeckBadges.get();
+}
+
+ChattyBadges *Application::getChattyBadges()
+{
+    assert(this->chattyBadges);
+    return this->chattyBadges.get();
+}
+
+TurtegBotBadges *Application::getTurtegBotBadges()
+{
+    assert(this->turtegBotBadges);
+    return this->turtegBotBadges.get();
+}
+
+FlossChatBadges *Application::getFlossChatBadges()
+{
+    assert(this->flossChatBadges);
+    return this->flossChatBadges.get();
 }
 
 BChatBadges *Application::getBChatBadges()
@@ -1072,6 +1117,11 @@ void Application::stop()
     this->betterinoBadges.reset();
     this->polandBotBadges.reset();
     this->uchatBadges.reset();
+    this->cyexTvBadges.reset();
+    this->cyexDeckBadges.reset();
+    this->chattyBadges.reset();
+    this->turtegBotBadges.reset();
+    this->flossChatBadges.reset();
     this->bchatBadges.reset();
     this->wydiosBadges.reset();
     this->sevenOverlayBadges.reset();

@@ -1064,6 +1064,16 @@ bool isCustomBadgeEnabled(CustomBadgeKind kind)
             return getSettings()->showBadgesPolandBot.getValue();
         case CustomBadgeKind::UChat:
             return getSettings()->showBadgesUChat.getValue();
+        case CustomBadgeKind::CyexTv:
+            return getSettings()->showBadgesCyexTv.getValue();
+        case CustomBadgeKind::CyexDeck:
+            return getSettings()->showBadgesCyexDeck.getValue();
+        case CustomBadgeKind::Chatty:
+            return getSettings()->showBadgesChatty.getValue();
+        case CustomBadgeKind::TurtegBot:
+            return getSettings()->showBadgesTurtegBot.getValue();
+        case CustomBadgeKind::FlossChat:
+            return getSettings()->showBadgesFlossChat.getValue();
     }
     return true;
 }

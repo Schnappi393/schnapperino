@@ -198,6 +198,11 @@ enum class CustomBadgeKind : uint8_t {
     None = 0,
     PolandBot = 1,
     UChat = 2,
+    CyexTv = 3,
+    CyexDeck = 4,
+    Chatty = 5,
+    TurtegBot = 6,
+    FlossChat = 7,
 };
 
 class MessageElement

@@ -74,6 +74,9 @@ private:
         Solrino,
         Satorino,
         Betterino,
+        CyexTv,
+        CyexDeck,
+        TurtegBot,
         Chatlee,
         JilChat,
         Bluzyrino,
@@ -143,6 +146,32 @@ private:
         const std::function<void(const QString &error)> &onError);
     void selectBetterino(const QJsonObject &body, const QString &doneMessage,
                          bool requiresPlan = false, bool allowRetry = true);
+    void cyexRequest(
+        const QString &query, const QJsonObject &variables,
+        const std::function<void(const QJsonObject &data)> &onData,
+        const std::function<void(const QString &error)> &onError);
+    void ensureCyexTokenLoaded(const std::function<void()> &onReady);
+    void connectCyex();
+    void disconnectCyex();
+    void loadCyexTv(bool force = false);
+    void rebuildCyexTv();
+    void selectCyexTv(const QString &badgeId, const QString &title,
+                      const QJsonObject &rawBadge);
+    void loadCyexDeck(bool force = false);
+    void rebuildCyexDeck();
+    void applyCyexDeckData(const QJsonObject &deckObj,
+                           const QString &twitchUserId);
+    void selectCyexDeck(const QString &badgeId, const QString &title);
+    void turtegRequest(
+        const QString &path, const std::optional<QJsonObject> &putBody,
+        const std::function<void(const QJsonObject &data)> &onData,
+        const std::function<void(const QString &error)> &onError);
+    void connectTurtegBot();
+    void disconnectTurtegBot();
+    void loadTurtegBot(bool force = false);
+    void rebuildTurtegBot();
+    void selectTurtegBot(const QString &badgeId, const QString &title,
+                         const QJsonObject &rawBadge);
     void loadChatleeBadges(bool force = false);
     void rebuildChatleeBadges();
     /// Makes the Chatlee badge `slug` the one worn; none if empty.
@@ -269,6 +298,9 @@ private:
     QPushButton *solrinoTabButton_{};
     QPushButton *satorinoTabButton_{};
     QPushButton *betterinoTabButton_{};
+    QPushButton *cyexTvTabButton_{};
+    QPushButton *cyexDeckTabButton_{};
+    QPushButton *turtegBotTabButton_{};
     QPushButton *chatleeTabButton_{};
     QPushButton *jilChatTabButton_{};
     QPushButton *bluzyrinoTabButton_{};
@@ -382,6 +414,43 @@ private:
     int betterinoSelectedTomoe_ = 0;
     bool betterinoSelectedT6_ = false;
     int betterinoSelectedFrameId_ = 0;
+
+    struct CyexTvBadgeOption {
+        QString id;
+        GqlBadge badge;
+        bool locked = false;
+        QJsonObject rawBadge;
+    };
+    struct CyexDeckBadgeOption {
+        QString id;
+        GqlBadge badge;
+        QJsonObject rawBadge;
+    };
+    struct TurtegBotBadgeOption {
+        QString id;
+        GqlBadge badge;
+        QJsonObject rawBadge;
+    };
+
+    QString cyexToken_;
+    bool cyexTokenRead_ = false;
+    bool cyexTvLoading_ = false;
+    bool cyexTvLoaded_ = false;
+    QVector<CyexTvBadgeOption> cyexTvBadges_;
+    QString cyexTvSelected_;
+    bool cyexDeckLoading_ = false;
+    bool cyexDeckLoaded_ = false;
+    bool cyexDeckAvailable_ = true;
+    QVector<CyexDeckBadgeOption> cyexDeckBadges_;
+    QString cyexDeckSelected_;
+
+    QString turtegToken_;
+    bool turtegTokenRead_ = false;
+    QString turtegUserId_;
+    bool turtegLoading_ = false;
+    bool turtegLoaded_ = false;
+    QVector<TurtegBotBadgeOption> turtegBadges_;
+    QString turtegSelected_;
 
     /// The Chatlee badges the user owns. `badge.id` is the slug.
     QVector<MoltorinoBadgeOption> chatleeBadges_;

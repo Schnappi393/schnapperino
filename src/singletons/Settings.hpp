@@ -654,6 +654,11 @@ public:
     BoolSetting showBadgesBetterino = {"/appearance/badges/betterino", true};
     BoolSetting showBadgesPolandBot = {"/appearance/badges/polandbot", true};
     BoolSetting showBadgesUChat = {"/appearance/badges/uchat", true};
+    BoolSetting showBadgesCyexTv = {"/appearance/badges/cyextv", true};
+    BoolSetting showBadgesCyexDeck = {"/appearance/badges/cyexdeck", true};
+    BoolSetting showBadgesChatty = {"/appearance/badges/chatty", true};
+    BoolSetting showBadgesTurtegBot = {"/appearance/badges/turtegbot", true};
+    BoolSetting showBadgesFlossChat = {"/appearance/badges/flosschat", true};
     /// Per channel, the emote provider that wins on equal names, as
     /// "<channel>=<provider>" (see util/PreferredEmoteProvider.hpp)
     ChatterinoSetting<std::vector<QString>> preferredEmoteProviderChannels = {

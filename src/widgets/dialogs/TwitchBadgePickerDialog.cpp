@@ -19,6 +19,9 @@
 #include "messages/MessageBuilder.hpp"
 #include "providers/badgehq/BadgeHQBadges.hpp"
 #include "providers/betterino/BetterinoBadges.hpp"
+#include "providers/cyex/CyexDeckBadges.hpp"
+#include "providers/cyex/CyexTvBadges.hpp"
+#include "providers/turtegbot/TurtegBotBadges.hpp"
 #include "providers/bluzyrino/BluzyrinoBadges.hpp"
 #include "providers/bttv/BttvUsernameEffects.hpp"
 #include "providers/chatlee/ChatleeBadges.hpp"
@@ -227,6 +230,13 @@ constexpr auto BETTERINO_ORIGIN = "https://betterino.com";
 constexpr auto BETTERINO_PROXY_URL = "https://betterino.com/badges/proxy.php";
 constexpr auto BETTERINO_CREDENTIAL_PROVIDER = "betterino";
 constexpr QStringView BETTERINO_COOKIE_PREFIX = u"phpsessid:";
+constexpr auto CYEX_GQL_URL = "https://api.cyex.tv/v1/gql";
+constexpr auto CYEX_SITE_URL = "https://cyex.tv";
+constexpr auto CYEX_CREDENTIAL_PROVIDER = "cyex";
+constexpr QStringView CYEX_COOKIE_PREFIX = u"cookie:";
+constexpr auto TURTEG_API_BASE = "https://turteg-api.xslash.ovh/v1";
+constexpr auto TURTEG_SITE_URL = "https://turteg.xslash.ovh";
+constexpr auto TURTEG_CREDENTIAL_PROVIDER = "turtegbot";
 
 int scaledSeparatorHeight(float scale)
 {
@@ -2342,8 +2352,16 @@ TwitchBadgePickerDialog::TwitchBadgePickerDialog(TwitchChannel *channel,
         makeTab(jiltvTabRow, "JilTV Font", View::JiltvFonts);
     // Right after the Twitch badges
     tabRows->insertLayout(1, jiltvTabRow);
+    auto *customTabRow = new QHBoxLayout();
+    customTabRow->setSpacing(tabSpacing);
     this->betterinoTabButton_ =
-        makeTab(extraTabRow, "Betterino", View::Betterino);
+        makeTab(customTabRow, "Betterino", View::Betterino);
+    this->cyexTvTabButton_ = makeTab(customTabRow, "Cyex TV", View::CyexTv);
+    this->cyexDeckTabButton_ =
+        makeTab(customTabRow, "Cyex Deck", View::CyexDeck);
+    this->turtegBotTabButton_ =
+        makeTab(customTabRow, "TurtegBot", View::TurtegBot);
+    tabRows->addLayout(customTabRow);
     this->sevenTvBadgeTabButton_ =
         makeTab(extraTabRow, "7TV Badge", View::SevenTvBadges);
     extraTabRow->addWidget(this->colorTabButton_, 1);
@@ -2594,6 +2612,9 @@ void TwitchBadgePickerDialog::rebuildContent()
         this->view_ != View::Moltorino && this->view_ != View::Solrino &&
         this->view_ != View::Satorino &&
         this->view_ != View::Betterino &&
+        this->view_ != View::CyexTv &&
+        this->view_ != View::CyexDeck &&
+        this->view_ != View::TurtegBot &&
         this->view_ != View::Chatlee && this->view_ != View::JilChat &&
         this->view_ != View::Bluzyrino && this->view_ != View::DankChat &&
         this->view_ != View::BadgeHQ && this->view_ != View::SevenOverlay &&
@@ -2634,6 +2655,18 @@ void TwitchBadgePickerDialog::rebuildContent()
     else if (this->view_ == View::Betterino)
     {
         this->rebuildBetterino();
+    }
+    else if (this->view_ == View::CyexTv)
+    {
+        this->rebuildCyexTv();
+    }
+    else if (this->view_ == View::CyexDeck)
+    {
+        this->rebuildCyexDeck();
+    }
+    else if (this->view_ == View::TurtegBot)
+    {
+        this->rebuildTurtegBot();
     }
     else if (this->view_ == View::Chatlee)
     {
@@ -3177,6 +3210,9 @@ void TwitchBadgePickerDialog::switchView(View view)
     this->solrinoTabButton_->setChecked(view == View::Solrino);
     this->satorinoTabButton_->setChecked(view == View::Satorino);
     this->betterinoTabButton_->setChecked(view == View::Betterino);
+    this->cyexTvTabButton_->setChecked(view == View::CyexTv);
+    this->cyexDeckTabButton_->setChecked(view == View::CyexDeck);
+    this->turtegBotTabButton_->setChecked(view == View::TurtegBot);
     this->chatleeTabButton_->setChecked(view == View::Chatlee);
     this->jilChatTabButton_->setChecked(view == View::JilChat);
     this->bluzyrinoTabButton_->setChecked(view == View::Bluzyrino);
@@ -3210,6 +3246,18 @@ void TwitchBadgePickerDialog::switchView(View view)
     else if (view == View::Betterino)
     {
         this->loadBetterino(false);
+    }
+    else if (view == View::CyexTv)
+    {
+        this->loadCyexTv(false);
+    }
+    else if (view == View::CyexDeck)
+    {
+        this->loadCyexDeck(false);
+    }
+    else if (view == View::TurtegBot)
+    {
+        this->loadTurtegBot(false);
     }
     else if (view == View::Chatlee)
     {
@@ -7937,6 +7985,1560 @@ void TwitchBadgePickerDialog::rebuildBetterino()
         }
         this->contentLayout_->addWidget(fGridWidget);
     }
+}
+
+namespace {
+
+QString sanitizeCookieValue(const QString &raw, const QString &cookieName)
+{
+    auto val = raw.trimmed();
+    const auto prefix = cookieName + u'=';
+    if (val.startsWith(prefix, Qt::CaseInsensitive))
+    {
+        val = val.mid(prefix.size()).trimmed();
+    }
+    const auto semi = val.indexOf(u';');
+    if (semi >= 0)
+    {
+        val = val.left(semi).trimmed();
+    }
+    if (val.size() >= 2 &&
+        ((val.front() == u'"' && val.back() == u'"') ||
+         (val.front() == u'\'' && val.back() == u'\'')))
+    {
+        val = val.mid(1, val.size() - 2).trimmed();
+    }
+    return val;
+}
+
+GqlBadge makeSimpleGqlBadge(const QString &id, const QString &title,
+                            const QString &img1, const QString &img2 = {},
+                            const QString &img4 = {})
+{
+    const auto resolved2 = img2.isEmpty() ? img1 : img2;
+    const auto resolved4 = img4.isEmpty() ? resolved2 : img4;
+    return GqlBadge{
+        .id = id,
+        .setID = id,
+        .title = title,
+        .image1x = img1,
+        .image2x = resolved2,
+        .image4x = resolved4,
+    };
+}
+
+QString pickCyexGraphQlImageUrl(const QJsonObject &imageObj, int targetScale)
+{
+    auto host = imageObj.value(QStringLiteral("host")).toString().trimmed();
+    while (host.endsWith(u'/'))
+    {
+        host.chop(1);
+    }
+    if (host.isEmpty())
+    {
+        return {};
+    }
+
+    const auto files = imageObj.value(QStringLiteral("files")).toArray();
+    auto findBest = [&](bool allowStatic) -> QString {
+        QString bestUrl;
+        int bestScale = -1;
+        QString fallbackUrl;
+        int fallbackScale = 999;
+
+        for (const auto &val : files)
+        {
+            if (!val.isObject())
+            {
+                continue;
+            }
+            const auto f = val.toObject();
+            const auto name = f.value(QStringLiteral("name")).toString().trimmed();
+            if (!name.endsWith(QStringLiteral(".webp"), Qt::CaseInsensitive) ||
+                name.contains(u".."))
+            {
+                continue;
+            }
+            if (!allowStatic && f.value(QStringLiteral("isStatic")).toBool())
+            {
+                continue;
+            }
+            int scale = 0;
+            if (name.startsWith(QStringLiteral("1x")))
+            {
+                scale = 1;
+            }
+            else if (name.startsWith(QStringLiteral("2x")))
+            {
+                scale = 2;
+            }
+            else if (name.startsWith(QStringLiteral("4x")))
+            {
+                scale = 4;
+            }
+            else
+            {
+                const int w = f.value(QStringLiteral("width")).toInt();
+                if (w > 0 && w <= 24)
+                {
+                    scale = 1;
+                }
+                else if (w > 24 && w <= 48)
+                {
+                    scale = 2;
+                }
+                else if (w > 48 && w <= 96)
+                {
+                    scale = 4;
+                }
+                else
+                {
+                    continue;
+                }
+            }
+            const auto url = host + u'/' + name;
+            if (scale <= targetScale && scale > bestScale)
+            {
+                bestScale = scale;
+                bestUrl = url;
+            }
+            if (scale < fallbackScale)
+            {
+                fallbackScale = scale;
+                fallbackUrl = url;
+            }
+        }
+        return bestUrl.isEmpty() ? fallbackUrl : bestUrl;
+    };
+
+    auto url = findBest(false);
+    if (url.isEmpty())
+    {
+        url = findBest(true);
+    }
+    return url;
+}
+
+QString pickDeckGraphQlSizeUrl(const QJsonArray &images, int targetSize)
+{
+    QString bestUrl;
+    int bestDiff = 999999;
+    for (const auto &val : images)
+    {
+        if (!val.isObject())
+        {
+            continue;
+        }
+        const auto obj = val.toObject();
+        const auto url = obj.value(QStringLiteral("url")).toString().trimmed();
+        if (url.isEmpty())
+        {
+            continue;
+        }
+        const int size = obj.value(QStringLiteral("size")).toInt(18);
+        const int diff = std::abs(size - targetSize);
+        if (diff < bestDiff)
+        {
+            bestDiff = diff;
+            bestUrl = url;
+        }
+    }
+    return bestUrl;
+}
+
+}  // namespace
+
+void TwitchBadgePickerDialog::cyexRequest(
+    const QString &query, const QJsonObject &variables,
+    const std::function<void(const QJsonObject &data)> &onData,
+    const std::function<void(const QString &error)> &onError)
+{
+    const QPointer<TwitchBadgePickerDialog> self = this;
+    auto req = NetworkRequest(QUrl(QString::fromLatin1(CYEX_GQL_URL)),
+                              NetworkRequestType::Post)
+                   .json(QJsonObject{
+                       {QStringLiteral("query"), query},
+                       {QStringLiteral("variables"), variables},
+                   })
+                   .timeout(15000);
+
+    if (this->cyexToken_.startsWith(CYEX_COOKIE_PREFIX))
+    {
+        const auto cookieVal =
+            this->cyexToken_.mid(CYEX_COOKIE_PREFIX.size());
+        req = std::move(req)
+                  .header("Cookie", "cyex_tv_session=" + cookieVal.toUtf8())
+                  .header("Origin", CYEX_SITE_URL)
+                  .attribute(QNetworkRequest::CookieLoadControlAttribute,
+                             QNetworkRequest::Manual)
+                  .attribute(QNetworkRequest::CookieSaveControlAttribute,
+                             QNetworkRequest::Manual);
+    }
+    else
+    {
+        req = std::move(req).header("Authorization",
+                                    "Bearer " + this->cyexToken_.toUtf8());
+    }
+
+    std::move(req)
+        .onSuccess([self, onData, onError](const NetworkResult &result) {
+            if (!self)
+            {
+                return;
+            }
+            const auto root = result.parseJson();
+            const auto errors = root.value(QStringLiteral("errors")).toArray();
+            if (!errors.isEmpty())
+            {
+                const auto first = errors.first().toObject();
+                const auto code = first.value(QStringLiteral("extensions"))
+                                      .toObject()
+                                      .value(QStringLiteral("code"))
+                                      .toString();
+                if (code == QStringLiteral("signed_out"))
+                {
+                    onError(QStringLiteral(
+                        "Your cyex.tv login expired. Connect it again."));
+                    return;
+                }
+                const auto msg =
+                    first.value(QStringLiteral("message")).toString().trimmed();
+                onError(msg.isEmpty() ? QStringLiteral("cyex.tv request failed.")
+                                      : msg);
+                return;
+            }
+            onData(root.value(QStringLiteral("data")).toObject());
+        })
+        .onError([self, onError](const NetworkResult &result) {
+            if (!self)
+            {
+                return;
+            }
+            if (result.status() == 401)
+            {
+                onError(QStringLiteral(
+                    "Your cyex.tv login expired. Connect it again."));
+                return;
+            }
+            const auto errors =
+                result.parseJson().value(QStringLiteral("errors")).toArray();
+            if (!errors.isEmpty())
+            {
+                const auto msg = errors.first()
+                                     .toObject()
+                                     .value(QStringLiteral("message"))
+                                     .toString()
+                                     .trimmed();
+                if (!msg.isEmpty())
+                {
+                    onError(msg);
+                    return;
+                }
+            }
+            onError(result.formatError());
+        })
+        .execute();
+}
+
+void TwitchBadgePickerDialog::ensureCyexTokenLoaded(
+    const std::function<void()> &onReady)
+{
+    if (this->cyexTokenRead_)
+    {
+        onReady();
+        return;
+    }
+
+    const auto account = getApp()->getAccounts()->twitch.getCurrent();
+    if (!account || account->isAnon())
+    {
+        this->setStatus(QStringLiteral("Log in with Twitch to connect cyex.tv."),
+                        true);
+        this->rebuildContent();
+        return;
+    }
+
+    this->cyexTvLoading_ = (this->view_ == View::CyexTv);
+    this->cyexDeckLoading_ = (this->view_ == View::CyexDeck);
+    this->setStatus(QStringLiteral("Loading cyex.tv..."));
+    this->rebuildContent();
+
+    const QPointer<TwitchBadgePickerDialog> self = this;
+    Credentials::instance().get(
+        QString::fromLatin1(CYEX_CREDENTIAL_PROVIDER), account->getUserId(),
+        this, [self, onReady](const QString &cred) {
+            if (!self)
+            {
+                return;
+            }
+            self->cyexTokenRead_ = true;
+            self->cyexToken_ = cred;
+            self->cyexTvLoading_ = false;
+            self->cyexDeckLoading_ = false;
+            self->setStatus({});
+            onReady();
+        });
+}
+
+void TwitchBadgePickerDialog::connectCyex()
+{
+    const auto account = getApp()->getAccounts()->twitch.getCurrent();
+    if (!account || account->isAnon())
+    {
+        this->setStatus(QStringLiteral("Log in with Twitch to connect cyex.tv."),
+                        true);
+        this->rebuildContent();
+        return;
+    }
+
+    const QPointer<TwitchBadgePickerDialog> self = this;
+    const auto pasted = this->askForToken(
+        QStringLiteral("cyex.tv"),
+        QStringLiteral("copy(await cyextv.token())"),
+        QString::fromLatin1(CYEX_SITE_URL),
+        QStringLiteral(
+            "1. Click \"Copy command and open cyex.tv\" and sign in with "
+            "Twitch.\n"
+            "2. Open the browser console (F12), run the copied command "
+            "(copy(await cyextv.token())), and paste the token below.\n"
+            "   (Alternatively, paste cyex_tv_session=<value> from Cookies.)\n\n"
+            "It stays on this device and works for both Cyex TV and Cyex "
+            "Deck."),
+        QStringLiteral("cyex.tv API token or cyex_tv_session cookie"));
+    if (!self || !pasted)
+    {
+        return;
+    }
+
+    auto value = pasted->trimmed();
+    if (value.startsWith(QStringLiteral("Bearer "), Qt::CaseInsensitive))
+    {
+        value = value.mid(7).trimmed();
+    }
+    if (value.startsWith(QStringLiteral("cyex_tv_session="),
+                         Qt::CaseInsensitive))
+    {
+        value = CYEX_COOKIE_PREFIX.toString() +
+                sanitizeCookieValue(value, QStringLiteral("cyex_tv_session"));
+    }
+    if (value.isEmpty() || value == CYEX_COOKIE_PREFIX)
+    {
+        this->setStatus(QStringLiteral("Paste a valid cyex.tv token."), true);
+        this->rebuildContent();
+        return;
+    }
+
+    this->cyexToken_ = value;
+    this->cyexTokenRead_ = true;
+    this->cyexTvLoaded_ = false;
+    this->cyexDeckLoaded_ = false;
+    Credentials::instance().set(QString::fromLatin1(CYEX_CREDENTIAL_PROVIDER),
+                                account->getUserId(), value);
+    this->setStatus({});
+    if (this->view_ == View::CyexDeck)
+    {
+        this->loadCyexDeck(true);
+    }
+    else
+    {
+        this->loadCyexTv(true);
+    }
+}
+
+void TwitchBadgePickerDialog::disconnectCyex()
+{
+    const auto account = getApp()->getAccounts()->twitch.getCurrent();
+    if (account && !account->isAnon())
+    {
+        Credentials::instance().erase(
+            QString::fromLatin1(CYEX_CREDENTIAL_PROVIDER),
+            account->getUserId());
+    }
+    this->cyexToken_.clear();
+    this->cyexTvLoaded_ = false;
+    this->cyexTvBadges_.clear();
+    this->cyexTvSelected_.clear();
+    this->cyexDeckLoaded_ = false;
+    this->cyexDeckBadges_.clear();
+    this->cyexDeckSelected_.clear();
+    this->setStatus({});
+    this->rebuildContent();
+}
+
+void TwitchBadgePickerDialog::loadCyexTv(bool force)
+{
+    if (this->cyexTvLoading_ || (this->cyexTvLoaded_ && !force))
+    {
+        return;
+    }
+
+    if (!this->cyexTokenRead_)
+    {
+        const QPointer<TwitchBadgePickerDialog> self = this;
+        this->ensureCyexTokenLoaded([self] {
+            if (self)
+            {
+                self->loadCyexTv(true);
+            }
+        });
+        return;
+    }
+
+    if (this->cyexToken_.isEmpty())
+    {
+        this->rebuildContent();
+        return;
+    }
+
+    this->cyexTvLoading_ = true;
+    this->setStatus(QStringLiteral("Loading cyex.tv badges..."));
+    this->rebuildContent();
+
+    const QPointer<TwitchBadgePickerDialog> self = this;
+    const auto query = QStringLiteral(
+        "query MyCosmetics {"
+        "  myCosmetics {"
+        "    badges {"
+        "      id name tooltip requiresSubscription"
+        "      image { host animated files { name width height isStatic } }"
+        "    }"
+        "    badgeId subscribed lockedBadgeIds"
+        "  }"
+        "}");
+
+    this->cyexRequest(
+        query, {},
+        [self](const QJsonObject &data) {
+            if (!self)
+            {
+                return;
+            }
+            const auto mine = data.value(QStringLiteral("myCosmetics")).toObject();
+            QSet<QString> lockedIds;
+            for (const auto &v :
+                 mine.value(QStringLiteral("lockedBadgeIds")).toArray())
+            {
+                lockedIds.insert(v.toString());
+            }
+
+            self->cyexTvSelected_ =
+                mine.value(QStringLiteral("badgeId")).toString().trimmed();
+            self->cyexTvBadges_.clear();
+
+            for (const auto &val :
+                 mine.value(QStringLiteral("badges")).toArray())
+            {
+                if (!val.isObject())
+                {
+                    continue;
+                }
+                const auto obj = val.toObject();
+                const auto id = obj.value(QStringLiteral("id")).toString().trimmed();
+                if (id.isEmpty())
+                {
+                    continue;
+                }
+                const auto imgObj = obj.value(QStringLiteral("image")).toObject();
+                const auto img1 = pickCyexGraphQlImageUrl(imgObj, 1);
+                if (img1.isEmpty())
+                {
+                    continue;
+                }
+                const auto img2 = pickCyexGraphQlImageUrl(imgObj, 2);
+                const auto img4 = pickCyexGraphQlImageUrl(imgObj, 4);
+                auto title = obj.value(QStringLiteral("name")).toString().trimmed();
+                if (title.isEmpty())
+                {
+                    title =
+                        obj.value(QStringLiteral("tooltip")).toString().trimmed();
+                }
+                if (title.isEmpty())
+                {
+                    title = id;
+                }
+                const bool locked = lockedIds.contains(id);
+                self->cyexTvBadges_.push_back({
+                    .id = id,
+                    .badge = makeSimpleGqlBadge(id, title, img1, img2, img4),
+                    .locked = locked,
+                    .rawBadge = obj,
+                });
+            }
+
+            self->cyexTvLoading_ = false;
+            self->cyexTvLoaded_ = true;
+            self->setStatus({});
+            self->rebuildContent();
+        },
+        [self](const QString &error) {
+            if (!self)
+            {
+                return;
+            }
+            self->cyexTvLoading_ = false;
+            self->cyexTvLoaded_ = false;
+            self->setStatus(
+                QStringLiteral("Could not load cyex.tv badges: %1").arg(error),
+                true);
+            self->rebuildContent();
+        });
+}
+
+void TwitchBadgePickerDialog::rebuildCyexTv()
+{
+    const bool connected = !this->cyexToken_.isEmpty();
+
+    auto *headerRow = new QWidget(this->contentWidget_);
+    auto *header = new QHBoxLayout(headerRow);
+    header->setContentsMargins(0, 0, 0, 0);
+    auto *texts = new QVBoxLayout();
+    texts->setSpacing(0);
+    auto *title = new QLabel(QStringLiteral("cyex.tv badges"),
+                             this->contentWidget_);
+    title->setObjectName("TwitchBadgePickerSectionLabel");
+    texts->addWidget(title);
+    auto *hint = new QLabel(
+        connected
+            ? QStringLiteral("Click a badge to wear it in chat (shares login "
+                             "with Cyex Deck).")
+            : QStringLiteral("Connect cyex.tv to choose your Cyex TV and Cyex "
+                             "Deck badges."),
+        this->contentWidget_);
+    hint->setWordWrap(true);
+    texts->addWidget(hint);
+    header->addLayout(texts, 1);
+
+    auto *connectButton =
+        new QPushButton(connected ? "Disconnect" : "Connect", headerRow);
+    connectButton->setCursor(Qt::PointingHandCursor);
+    connectButton->setEnabled(!this->cyexTvLoading_ && !this->actionInFlight_);
+    QObject::connect(connectButton, &QPushButton::clicked, this,
+                     [this, connected] {
+                         QTimer::singleShot(0, this, [this, connected] {
+                             if (connected)
+                             {
+                                 this->disconnectCyex();
+                             }
+                             else
+                             {
+                                 this->connectCyex();
+                             }
+                         });
+                     });
+    header->addWidget(connectButton, 0, Qt::AlignTop);
+    this->contentLayout_->addWidget(headerRow);
+
+    if (!connected || this->cyexTvLoading_ || !this->cyexTvLoaded_)
+    {
+        return;
+    }
+
+    if (this->cyexTvBadges_.isEmpty())
+    {
+        this->contentLayout_->addWidget(makeEmptyListLabel(
+            QStringLiteral("You don't have any cyex.tv badges yet."),
+            this->contentWidget_));
+        return;
+    }
+
+    const auto needle = this->searchQuery_.trimmed();
+    const int gridColumns = this->badgeGridColumns();
+    auto *gridWidget = new QWidget(this->contentWidget_);
+    auto *grid = new QGridLayout(gridWidget);
+    grid->setContentsMargins(0, 0, 0, 0);
+    grid->setSpacing(BADGE_GRID_SPACING);
+
+    int row = 0;
+    int col = 0;
+    const auto next = [&] {
+        if (++col >= gridColumns)
+        {
+            col = 0;
+            ++row;
+        }
+    };
+
+    if (needle.isEmpty())
+    {
+        auto *noBadgeTile = new NoBadgeTileButton(gridWidget);
+        noBadgeTile->setToolTip(QStringLiteral("No cyex.tv badge"));
+        noBadgeTile->setEnabled(!this->actionInFlight_);
+        noBadgeTile->setSelected(this->cyexTvSelected_.isEmpty());
+        QObject::connect(noBadgeTile, &QPushButton::clicked, this, [this] {
+            this->selectCyexTv({}, QStringLiteral("none"), {});
+        });
+        grid->addWidget(noBadgeTile, row, col);
+        next();
+    }
+
+    int shown = 0;
+    for (const auto &opt : std::as_const(this->cyexTvBadges_))
+    {
+        if (!badgeMatchesSearch(opt.badge, needle))
+        {
+            continue;
+        }
+        auto *tile = new BadgeTileButton(opt.badge, gridWidget);
+        if (opt.locked)
+        {
+            tile->setToolTip(
+                QStringLiteral("%1 (Requires cyex.tv subscription)")
+                    .arg(opt.badge.title));
+        }
+        tile->setSelected(this->cyexTvSelected_ == opt.id);
+        tile->setEnabled(!this->actionInFlight_ && !opt.locked);
+        QObject::connect(tile, &QPushButton::clicked, this, [this, opt] {
+            this->selectCyexTv(opt.id, opt.badge.title, opt.rawBadge);
+        });
+        grid->addWidget(tile, row, col);
+        ++shown;
+        next();
+    }
+
+    if (shown == 0 && !needle.isEmpty())
+    {
+        gridWidget->deleteLater();
+        this->contentLayout_->addWidget(makeEmptyListLabel(
+            QStringLiteral("No matching badges."), this->contentWidget_));
+        return;
+    }
+
+    this->contentLayout_->addWidget(gridWidget);
+}
+
+void TwitchBadgePickerDialog::selectCyexTv(const QString &badgeId,
+                                           const QString &title,
+                                           const QJsonObject &rawBadge)
+{
+    if (this->actionInFlight_)
+    {
+        return;
+    }
+    const auto account = getApp()->getAccounts()->twitch.getCurrent();
+    if (!account || account->isAnon())
+    {
+        return;
+    }
+
+    const auto userId = account->getUserId();
+    const auto prev = this->cyexTvSelected_;
+    this->cyexTvSelected_ = badgeId;
+    this->actionInFlight_ = true;
+    this->setStatus(QStringLiteral("Updating cyex.tv badge..."));
+    this->rebuildContent();
+
+    const QPointer<TwitchBadgePickerDialog> self = this;
+    const auto mutation = QStringLiteral(
+        "mutation SelectBadge($badgeId: String) {"
+        "  selectCosmetics(badgeId: $badgeId) { badgeId }"
+        "}");
+    const QJsonObject vars{
+        {QStringLiteral("badgeId"),
+         badgeId.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(badgeId)},
+    };
+
+    this->cyexRequest(
+        mutation, vars,
+        [self, userId, badgeId, title, rawBadge](const QJsonObject &data) {
+            if (!self)
+            {
+                return;
+            }
+            const auto selectedId =
+                data.value(QStringLiteral("selectCosmetics"))
+                    .toObject()
+                    .value(QStringLiteral("badgeId"))
+                    .toString()
+                    .trimmed();
+            self->cyexTvSelected_ = selectedId;
+            if (auto *provider = getApp()->getCyexTvBadges())
+            {
+                provider->setUserBadge(
+                    userId,
+                    selectedId.isEmpty() ? std::nullopt
+                                         : std::optional<QString>(selectedId),
+                    (selectedId == badgeId && !rawBadge.isEmpty())
+                        ? CyexTvBadges::makeBadgeFromGraphQL(rawBadge)
+                        : nullptr);
+            }
+            self->actionInFlight_ = false;
+            self->setStatus({});
+            if (self->channel_ != nullptr)
+            {
+                self->channel_->addSystemMessage(
+                    selectedId.isEmpty()
+                        ? QStringLiteral("cyex.tv badge hidden.")
+                        : QStringLiteral("cyex.tv badge set to: %1")
+                              .arg(title));
+            }
+            self->rebuildContent();
+            self->updatePreview();
+        },
+        [self, prev](const QString &error) {
+            if (!self)
+            {
+                return;
+            }
+            self->actionInFlight_ = false;
+            self->cyexTvSelected_ = prev;
+            self->setStatus(
+                QStringLiteral("Could not change cyex.tv badge: %1").arg(error),
+                true);
+            self->rebuildContent();
+        });
+}
+
+void TwitchBadgePickerDialog::applyCyexDeckData(const QJsonObject &deckObj,
+                                                const QString &twitchUserId)
+{
+    this->cyexDeckAvailable_ =
+        deckObj.value(QStringLiteral("available")).toBool(true);
+    this->cyexDeckSelected_ =
+        deckObj.value(QStringLiteral("picked")).toString().trimmed();
+    this->cyexDeckBadges_.clear();
+
+    std::vector<EmotePtr> liveEmotes;
+    for (const auto &val : deckObj.value(QStringLiteral("badges")).toArray())
+    {
+        if (!val.isObject())
+        {
+            continue;
+        }
+        const auto obj = val.toObject();
+        const auto id = obj.value(QStringLiteral("id")).toString().trimmed();
+        if (id.isEmpty())
+        {
+            continue;
+        }
+        auto imgs = obj.value(QStringLiteral("animatedImages")).toArray();
+        if (imgs.isEmpty())
+        {
+            imgs = obj.value(QStringLiteral("images")).toArray();
+        }
+        const auto img1 = pickDeckGraphQlSizeUrl(imgs, 18);
+        if (img1.isEmpty())
+        {
+            continue;
+        }
+        const auto img2 = pickDeckGraphQlSizeUrl(imgs, 36);
+        const auto img4 = pickDeckGraphQlSizeUrl(imgs, 72);
+        auto title = obj.value(QStringLiteral("title")).toString().trimmed();
+        if (title.isEmpty())
+        {
+            title = id;
+        }
+        const int number = obj.value(QStringLiteral("number")).toInt();
+        if (number > 0)
+        {
+            title += QStringLiteral(" #%1").arg(number);
+        }
+
+        if (id == this->cyexDeckSelected_)
+        {
+            if (auto emote = CyexDeckBadges::makeBadgeFromGraphQL(obj))
+            {
+                liveEmotes.push_back(std::move(emote));
+            }
+        }
+
+        this->cyexDeckBadges_.push_back({
+            .id = id,
+            .badge = makeSimpleGqlBadge(id, title, img1, img2, img4),
+            .rawBadge = obj,
+        });
+    }
+
+    const auto plus = deckObj.value(QStringLiteral("plus")).toObject();
+    if (plus.value(QStringLiteral("active")).toBool() &&
+        plus.value(QStringLiteral("shown")).toBool())
+    {
+        if (auto plusEmote = CyexDeckBadges::makePlusBadgeFromGraphQL(
+                plus.value(QStringLiteral("live")).toArray()))
+        {
+            liveEmotes.push_back(std::move(plusEmote));
+        }
+    }
+
+    if (auto *provider = getApp()->getCyexDeckBadges())
+    {
+        provider->setUserBadges(twitchUserId, std::move(liveEmotes));
+    }
+}
+
+void TwitchBadgePickerDialog::loadCyexDeck(bool force)
+{
+    if (this->cyexDeckLoading_ || (this->cyexDeckLoaded_ && !force))
+    {
+        return;
+    }
+
+    if (!this->cyexTokenRead_)
+    {
+        const QPointer<TwitchBadgePickerDialog> self = this;
+        this->ensureCyexTokenLoaded([self] {
+            if (self)
+            {
+                self->loadCyexDeck(true);
+            }
+        });
+        return;
+    }
+
+    if (this->cyexToken_.isEmpty())
+    {
+        this->rebuildContent();
+        return;
+    }
+
+    const auto account = getApp()->getAccounts()->twitch.getCurrent();
+    if (!account || account->isAnon())
+    {
+        return;
+    }
+
+    this->cyexDeckLoading_ = true;
+    this->setStatus(QStringLiteral("Loading cyex deck badges..."));
+    this->rebuildContent();
+
+    const QPointer<TwitchBadgePickerDialog> self = this;
+    const auto userId = account->getUserId();
+    const auto query = QStringLiteral(
+        "query MyDeckCosmetics($twitchId: String) {"
+        "  myDeckCosmetics(twitchId: $twitchId) {"
+        "    available twitchId picked shown"
+        "    badges {"
+        "      id title number animated"
+        "      images { size url }"
+        "      animatedImages { size url }"
+        "    }"
+        "    plus { active shown live { size url } }"
+        "  }"
+        "}");
+
+    this->cyexRequest(
+        query, QJsonObject{{QStringLiteral("twitchId"), userId}},
+        [self, userId](const QJsonObject &data) {
+            if (!self)
+            {
+                return;
+            }
+            self->applyCyexDeckData(
+                data.value(QStringLiteral("myDeckCosmetics")).toObject(),
+                userId);
+            self->cyexDeckLoading_ = false;
+            self->cyexDeckLoaded_ = true;
+            self->setStatus({});
+            self->rebuildContent();
+        },
+        [self](const QString &error) {
+            if (!self)
+            {
+                return;
+            }
+            self->cyexDeckLoading_ = false;
+            self->cyexDeckLoaded_ = false;
+            self->setStatus(
+                QStringLiteral("Could not load cyex deck badges: %1")
+                    .arg(error),
+                true);
+            self->rebuildContent();
+        });
+}
+
+void TwitchBadgePickerDialog::rebuildCyexDeck()
+{
+    const bool connected = !this->cyexToken_.isEmpty();
+
+    auto *headerRow = new QWidget(this->contentWidget_);
+    auto *header = new QHBoxLayout(headerRow);
+    header->setContentsMargins(0, 0, 0, 0);
+    auto *texts = new QVBoxLayout();
+    texts->setSpacing(0);
+    auto *title = new QLabel(QStringLiteral("cyex deck badges"),
+                             this->contentWidget_);
+    title->setObjectName("TwitchBadgePickerSectionLabel");
+    texts->addWidget(title);
+    auto *hint = new QLabel(
+        connected
+            ? QStringLiteral("Click a badge to wear it in chat (shares login "
+                             "with Cyex TV).")
+            : QStringLiteral("Connect cyex.tv to choose your Cyex Deck and Cyex "
+                             "TV badges."),
+        this->contentWidget_);
+    hint->setWordWrap(true);
+    texts->addWidget(hint);
+    header->addLayout(texts, 1);
+
+    auto *connectButton =
+        new QPushButton(connected ? "Disconnect" : "Connect", headerRow);
+    connectButton->setCursor(Qt::PointingHandCursor);
+    connectButton->setEnabled(!this->cyexDeckLoading_ && !this->actionInFlight_);
+    QObject::connect(connectButton, &QPushButton::clicked, this,
+                     [this, connected] {
+                         QTimer::singleShot(0, this, [this, connected] {
+                             if (connected)
+                             {
+                                 this->disconnectCyex();
+                             }
+                             else
+                             {
+                                 this->connectCyex();
+                             }
+                         });
+                     });
+    header->addWidget(connectButton, 0, Qt::AlignTop);
+    this->contentLayout_->addWidget(headerRow);
+
+    if (!connected || this->cyexDeckLoading_ || !this->cyexDeckLoaded_)
+    {
+        return;
+    }
+
+    if (!this->cyexDeckAvailable_)
+    {
+        this->contentLayout_->addWidget(makeEmptyListLabel(
+            QStringLiteral("cyex deck badge selection is currently unavailable "
+                           "on cyex.tv."),
+            this->contentWidget_));
+        return;
+    }
+
+    if (this->cyexDeckBadges_.isEmpty())
+    {
+        this->contentLayout_->addWidget(makeEmptyListLabel(
+            QStringLiteral("You don't have any cyex deck badges yet."),
+            this->contentWidget_));
+        return;
+    }
+
+    const auto needle = this->searchQuery_.trimmed();
+    const int gridColumns = this->badgeGridColumns();
+    auto *gridWidget = new QWidget(this->contentWidget_);
+    auto *grid = new QGridLayout(gridWidget);
+    grid->setContentsMargins(0, 0, 0, 0);
+    grid->setSpacing(BADGE_GRID_SPACING);
+
+    int row = 0;
+    int col = 0;
+    const auto next = [&] {
+        if (++col >= gridColumns)
+        {
+            col = 0;
+            ++row;
+        }
+    };
+
+    if (needle.isEmpty())
+    {
+        auto *noBadgeTile = new NoBadgeTileButton(gridWidget);
+        noBadgeTile->setToolTip(QStringLiteral("No cyex deck badge"));
+        noBadgeTile->setEnabled(!this->actionInFlight_);
+        noBadgeTile->setSelected(this->cyexDeckSelected_.isEmpty());
+        QObject::connect(noBadgeTile, &QPushButton::clicked, this, [this] {
+            this->selectCyexDeck({}, QStringLiteral("none"));
+        });
+        grid->addWidget(noBadgeTile, row, col);
+        next();
+    }
+
+    int shown = 0;
+    for (const auto &opt : std::as_const(this->cyexDeckBadges_))
+    {
+        if (!badgeMatchesSearch(opt.badge, needle))
+        {
+            continue;
+        }
+        auto *tile = new BadgeTileButton(opt.badge, gridWidget);
+        tile->setSelected(this->cyexDeckSelected_ == opt.id);
+        tile->setEnabled(!this->actionInFlight_);
+        QObject::connect(tile, &QPushButton::clicked, this, [this, opt] {
+            this->selectCyexDeck(opt.id, opt.badge.title);
+        });
+        grid->addWidget(tile, row, col);
+        ++shown;
+        next();
+    }
+
+    if (shown == 0 && !needle.isEmpty())
+    {
+        gridWidget->deleteLater();
+        this->contentLayout_->addWidget(makeEmptyListLabel(
+            QStringLiteral("No matching badges."), this->contentWidget_));
+        return;
+    }
+
+    this->contentLayout_->addWidget(gridWidget);
+}
+
+void TwitchBadgePickerDialog::selectCyexDeck(const QString &badgeId,
+                                             const QString &title)
+{
+    if (this->actionInFlight_)
+    {
+        return;
+    }
+    const auto account = getApp()->getAccounts()->twitch.getCurrent();
+    if (!account || account->isAnon())
+    {
+        return;
+    }
+
+    const auto userId = account->getUserId();
+    const auto prev = this->cyexDeckSelected_;
+    this->cyexDeckSelected_ = badgeId;
+    this->actionInFlight_ = true;
+    this->setStatus(QStringLiteral("Updating cyex deck badge..."));
+    this->rebuildContent();
+
+    const QPointer<TwitchBadgePickerDialog> self = this;
+    const auto mutation = QStringLiteral(
+        "mutation PickDeckBadge($twitchId: String!, $badge: String) {"
+        "  pickDeckBadge(twitchId: $twitchId, badge: $badge) {"
+        "    available twitchId picked shown"
+        "    badges {"
+        "      id title number animated"
+        "      images { size url }"
+        "      animatedImages { size url }"
+        "    }"
+        "    plus { active shown live { size url } }"
+        "  }"
+        "}");
+    const QJsonObject vars{
+        {QStringLiteral("twitchId"), userId},
+        {QStringLiteral("badge"),
+         badgeId.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(badgeId)},
+    };
+
+    this->cyexRequest(
+        mutation, vars,
+        [self, userId, badgeId, title](const QJsonObject &data) {
+            if (!self)
+            {
+                return;
+            }
+            self->applyCyexDeckData(
+                data.value(QStringLiteral("pickDeckBadge")).toObject(), userId);
+            if (auto *provider = getApp()->getCyexDeckBadges())
+            {
+                provider->reload();
+            }
+            self->actionInFlight_ = false;
+            self->setStatus({});
+            if (self->channel_ != nullptr)
+            {
+                self->channel_->addSystemMessage(
+                    badgeId.isEmpty()
+                        ? QStringLiteral("cyex deck badge hidden.")
+                        : QStringLiteral("cyex deck badge set to: %1")
+                              .arg(title));
+            }
+            self->rebuildContent();
+            self->updatePreview();
+        },
+        [self, prev](const QString &error) {
+            if (!self)
+            {
+                return;
+            }
+            self->actionInFlight_ = false;
+            self->cyexDeckSelected_ = prev;
+            self->setStatus(
+                QStringLiteral("Could not change cyex deck badge: %1")
+                    .arg(error),
+                true);
+            self->rebuildContent();
+        });
+}
+
+void TwitchBadgePickerDialog::turtegRequest(
+    const QString &path, const std::optional<QJsonObject> &putBody,
+    const std::function<void(const QJsonObject &data)> &onData,
+    const std::function<void(const QString &error)> &onError)
+{
+    const QPointer<TwitchBadgePickerDialog> self = this;
+    auto req = NetworkRequest(QUrl(QString::fromLatin1(TURTEG_API_BASE) + path),
+                              putBody ? NetworkRequestType::Put
+                                      : NetworkRequestType::Get)
+                   .header("Accept", "application/json")
+                   .header("Authorization",
+                           "Bearer " + this->turtegToken_.toUtf8())
+                   .timeout(15000);
+    if (putBody)
+    {
+        req = std::move(req).json(*putBody);
+    }
+
+    std::move(req)
+        .onSuccess([self, onData, onError](const NetworkResult &result) {
+            if (!self)
+            {
+                return;
+            }
+            const auto obj = result.parseJson();
+            const auto err =
+                obj.value(QStringLiteral("error")).toString().trimmed();
+            if (!err.isEmpty())
+            {
+                onError(err);
+                return;
+            }
+            onData(obj);
+        })
+        .onError([self, onError](const NetworkResult &result) {
+            if (!self)
+            {
+                return;
+            }
+            if (result.status() == 401 || result.status() == 403)
+            {
+                onError(QStringLiteral(
+                    "Your TurtegBot login expired. Connect it again."));
+                return;
+            }
+            const auto err = result.parseJson()
+                                 .value(QStringLiteral("error"))
+                                 .toString()
+                                 .trimmed();
+            onError(err.isEmpty() ? result.formatError() : err);
+        })
+        .execute();
+}
+
+void TwitchBadgePickerDialog::connectTurtegBot()
+{
+    const auto account = getApp()->getAccounts()->twitch.getCurrent();
+    if (!account || account->isAnon())
+    {
+        this->setStatus(
+            QStringLiteral("Log in with Twitch to connect TurtegBot."), true);
+        this->rebuildContent();
+        return;
+    }
+
+    const QPointer<TwitchBadgePickerDialog> self = this;
+    const auto pasted = this->askForToken(
+        QStringLiteral("TurtegBot"),
+        QStringLiteral("copy(localStorage.getItem('turteg-token'))"),
+        QString::fromLatin1(TURTEG_SITE_URL), {},
+        QStringLiteral("TurtegBot token"));
+    if (!self || !pasted)
+    {
+        return;
+    }
+
+    auto value = pasted->trimmed();
+    if (value.startsWith(QStringLiteral("Bearer "), Qt::CaseInsensitive))
+    {
+        value = value.mid(7).trimmed();
+    }
+    if (value.isEmpty())
+    {
+        this->setStatus(QStringLiteral("Paste a valid TurtegBot token."), true);
+        this->rebuildContent();
+        return;
+    }
+
+    this->turtegToken_ = value;
+    this->turtegTokenRead_ = true;
+    this->turtegUserId_.clear();
+    this->turtegLoaded_ = false;
+    Credentials::instance().set(QString::fromLatin1(TURTEG_CREDENTIAL_PROVIDER),
+                                account->getUserId(), value);
+    this->setStatus({});
+    this->loadTurtegBot(true);
+}
+
+void TwitchBadgePickerDialog::disconnectTurtegBot()
+{
+    const auto account = getApp()->getAccounts()->twitch.getCurrent();
+    if (account && !account->isAnon())
+    {
+        Credentials::instance().erase(
+            QString::fromLatin1(TURTEG_CREDENTIAL_PROVIDER),
+            account->getUserId());
+    }
+    this->turtegToken_.clear();
+    this->turtegUserId_.clear();
+    this->turtegLoaded_ = false;
+    this->turtegBadges_.clear();
+    this->turtegSelected_.clear();
+    this->setStatus({});
+    this->rebuildContent();
+}
+
+void TwitchBadgePickerDialog::loadTurtegBot(bool force)
+{
+    if (this->turtegLoading_ || (this->turtegLoaded_ && !force))
+    {
+        return;
+    }
+
+    const auto account = getApp()->getAccounts()->twitch.getCurrent();
+    if (!account || account->isAnon())
+    {
+        this->setStatus(
+            QStringLiteral("Log in with Twitch to connect TurtegBot."), true);
+        this->rebuildContent();
+        return;
+    }
+
+    if (!this->turtegTokenRead_)
+    {
+        this->turtegLoading_ = true;
+        this->setStatus(QStringLiteral("Loading TurtegBot..."));
+        this->rebuildContent();
+        const QPointer<TwitchBadgePickerDialog> self = this;
+        Credentials::instance().get(
+            QString::fromLatin1(TURTEG_CREDENTIAL_PROVIDER),
+            account->getUserId(), this, [self](const QString &token) {
+                if (!self)
+                {
+                    return;
+                }
+                self->turtegTokenRead_ = true;
+                self->turtegToken_ = token;
+                self->turtegLoading_ = false;
+                self->setStatus({});
+                self->loadTurtegBot(true);
+            });
+        return;
+    }
+
+    if (this->turtegToken_.isEmpty())
+    {
+        this->rebuildContent();
+        return;
+    }
+
+    this->turtegLoading_ = true;
+    this->setStatus(QStringLiteral("Loading TurtegBot badges..."));
+    this->rebuildContent();
+
+    const QPointer<TwitchBadgePickerDialog> self = this;
+    const auto fallbackTwitchId = account->getUserId();
+
+    this->turtegRequest(
+        QStringLiteral("/users/me"), std::nullopt,
+        [self, fallbackTwitchId](const QJsonObject &me) {
+            if (!self)
+            {
+                return;
+            }
+            const auto idVal = me.value(QStringLiteral("id"));
+            const auto turtegId = idVal.isString()
+                                      ? idVal.toString().trimmed()
+                                      : QString::number(idVal.toInteger());
+            const auto twitchIdVal = me.value(QStringLiteral("twitchId"));
+            auto twitchId = twitchIdVal.isString()
+                                ? twitchIdVal.toString().trimmed()
+                                : QString{};
+            if (twitchId.isEmpty())
+            {
+                twitchId = fallbackTwitchId;
+            }
+            if (turtegId.isEmpty() || turtegId == QStringLiteral("0"))
+            {
+                self->turtegLoading_ = false;
+                self->turtegLoaded_ = false;
+                self->setStatus(
+                    QStringLiteral("Could not determine TurtegBot user ID."),
+                    true);
+                self->rebuildContent();
+                return;
+            }
+            self->turtegUserId_ = turtegId;
+
+            self->turtegRequest(
+                QStringLiteral("/entitlements/%1/badges").arg(turtegId),
+                std::nullopt,
+                [self, twitchId](const QJsonObject &res) {
+                    if (!self)
+                    {
+                        return;
+                    }
+                    self->turtegBadges_.clear();
+                    self->turtegSelected_.clear();
+                    for (const auto &val :
+                         res.value(QStringLiteral("badges")).toArray())
+                    {
+                        if (!val.isObject())
+                        {
+                            continue;
+                        }
+                        const auto obj = val.toObject();
+                        const auto id =
+                            obj.value(QStringLiteral("id")).toString().trimmed();
+                        if (id.isEmpty())
+                        {
+                            continue;
+                        }
+                        const auto urls =
+                            obj.value(QStringLiteral("urls")).toObject();
+                        const auto fallbackImg =
+                            obj.value(QStringLiteral("image")).toString().trimmed();
+                        auto img1 =
+                            urls.value(QStringLiteral("1")).toString().trimmed();
+                        if (img1.isEmpty())
+                        {
+                            img1 = fallbackImg;
+                        }
+                        if (img1.isEmpty())
+                        {
+                            continue;
+                        }
+                        const auto img2 =
+                            urls.value(QStringLiteral("2")).toString().trimmed();
+                        auto img4 =
+                            urls.value(QStringLiteral("4")).toString().trimmed();
+                        if (img4.isEmpty())
+                        {
+                            img4 = urls.value(QStringLiteral("3"))
+                                       .toString()
+                                       .trimmed();
+                        }
+                        auto title = obj.value(QStringLiteral("title"))
+                                         .toString()
+                                         .trimmed();
+                        title.replace(QStringLiteral("TurtegBot"), QString{},
+                                      Qt::CaseInsensitive);
+                        title = title.trimmed();
+                        if (title.isEmpty())
+                        {
+                            title = id;
+                        }
+
+                        for (const auto &uVal :
+                             obj.value(QStringLiteral("users")).toArray())
+                        {
+                            if (uVal.toString().trimmed() == twitchId)
+                            {
+                                self->turtegSelected_ = id;
+                                break;
+                            }
+                        }
+
+                        self->turtegBadges_.push_back({
+                            .id = id,
+                            .badge =
+                                makeSimpleGqlBadge(id, title, img1, img2, img4),
+                            .rawBadge = obj,
+                        });
+                    }
+
+                    self->turtegLoading_ = false;
+                    self->turtegLoaded_ = true;
+                    self->setStatus({});
+                    self->rebuildContent();
+                },
+                [self](const QString &error) {
+                    if (!self)
+                    {
+                        return;
+                    }
+                    self->turtegLoading_ = false;
+                    self->turtegLoaded_ = false;
+                    self->setStatus(
+                        QStringLiteral("Could not load TurtegBot badges: %1")
+                            .arg(error),
+                        true);
+                    self->rebuildContent();
+                });
+        },
+        [self](const QString &error) {
+            if (!self)
+            {
+                return;
+            }
+            self->turtegLoading_ = false;
+            self->turtegLoaded_ = false;
+            self->setStatus(error, true);
+            self->rebuildContent();
+        });
+}
+
+void TwitchBadgePickerDialog::rebuildTurtegBot()
+{
+    const bool connected = !this->turtegToken_.isEmpty();
+
+    auto *headerRow = new QWidget(this->contentWidget_);
+    auto *header = new QHBoxLayout(headerRow);
+    header->setContentsMargins(0, 0, 0, 0);
+    auto *texts = new QVBoxLayout();
+    texts->setSpacing(0);
+    auto *title = new QLabel(QStringLiteral("TurtegBot badges"),
+                             this->contentWidget_);
+    title->setObjectName("TwitchBadgePickerSectionLabel");
+    texts->addWidget(title);
+    auto *hint = new QLabel(
+        connected ? QStringLiteral("Click a badge to wear it in chat.")
+                  : QStringLiteral("Connect TurtegBot to choose your badge."),
+        this->contentWidget_);
+    hint->setWordWrap(true);
+    texts->addWidget(hint);
+    header->addLayout(texts, 1);
+
+    auto *connectButton =
+        new QPushButton(connected ? "Disconnect" : "Connect", headerRow);
+    connectButton->setCursor(Qt::PointingHandCursor);
+    connectButton->setEnabled(!this->turtegLoading_ && !this->actionInFlight_);
+    QObject::connect(connectButton, &QPushButton::clicked, this,
+                     [this, connected] {
+                         QTimer::singleShot(0, this, [this, connected] {
+                             if (connected)
+                             {
+                                 this->disconnectTurtegBot();
+                             }
+                             else
+                             {
+                                 this->connectTurtegBot();
+                             }
+                         });
+                     });
+    header->addWidget(connectButton, 0, Qt::AlignTop);
+    this->contentLayout_->addWidget(headerRow);
+
+    if (!connected || this->turtegLoading_ || !this->turtegLoaded_)
+    {
+        return;
+    }
+
+    if (this->turtegBadges_.isEmpty())
+    {
+        this->contentLayout_->addWidget(makeEmptyListLabel(
+            QStringLiteral("You don't have any TurtegBot badges yet."),
+            this->contentWidget_));
+        return;
+    }
+
+    const auto needle = this->searchQuery_.trimmed();
+    const int gridColumns = this->badgeGridColumns();
+    auto *gridWidget = new QWidget(this->contentWidget_);
+    auto *grid = new QGridLayout(gridWidget);
+    grid->setContentsMargins(0, 0, 0, 0);
+    grid->setSpacing(BADGE_GRID_SPACING);
+
+    int row = 0;
+    int col = 0;
+    const auto next = [&] {
+        if (++col >= gridColumns)
+        {
+            col = 0;
+            ++row;
+        }
+    };
+
+    if (needle.isEmpty())
+    {
+        auto *noBadgeTile = new NoBadgeTileButton(gridWidget);
+        noBadgeTile->setToolTip(QStringLiteral("No TurtegBot badge"));
+        noBadgeTile->setEnabled(!this->actionInFlight_);
+        noBadgeTile->setSelected(this->turtegSelected_.isEmpty());
+        QObject::connect(noBadgeTile, &QPushButton::clicked, this, [this] {
+            this->selectTurtegBot({}, QStringLiteral("none"), {});
+        });
+        grid->addWidget(noBadgeTile, row, col);
+        next();
+    }
+
+    int shown = 0;
+    for (const auto &opt : std::as_const(this->turtegBadges_))
+    {
+        if (!badgeMatchesSearch(opt.badge, needle))
+        {
+            continue;
+        }
+        auto *tile = new BadgeTileButton(opt.badge, gridWidget);
+        tile->setSelected(this->turtegSelected_ == opt.id);
+        tile->setEnabled(!this->actionInFlight_);
+        QObject::connect(tile, &QPushButton::clicked, this, [this, opt] {
+            this->selectTurtegBot(opt.id, opt.badge.title, opt.rawBadge);
+        });
+        grid->addWidget(tile, row, col);
+        ++shown;
+        next();
+    }
+
+    if (shown == 0 && !needle.isEmpty())
+    {
+        gridWidget->deleteLater();
+        this->contentLayout_->addWidget(makeEmptyListLabel(
+            QStringLiteral("No matching badges."), this->contentWidget_));
+        return;
+    }
+
+    this->contentLayout_->addWidget(gridWidget);
+}
+
+void TwitchBadgePickerDialog::selectTurtegBot(const QString &badgeId,
+                                              const QString &title,
+                                              const QJsonObject &rawBadge)
+{
+    if (this->actionInFlight_ || this->turtegUserId_.isEmpty())
+    {
+        return;
+    }
+    const auto account = getApp()->getAccounts()->twitch.getCurrent();
+    if (!account || account->isAnon())
+    {
+        return;
+    }
+
+    const auto userId = account->getUserId();
+    const auto prev = this->turtegSelected_;
+    this->turtegSelected_ = badgeId;
+    this->actionInFlight_ = true;
+    this->setStatus(QStringLiteral("Updating TurtegBot badge..."));
+    this->rebuildContent();
+
+    const QPointer<TwitchBadgePickerDialog> self = this;
+    const QJsonObject body{
+        {QStringLiteral("badgeId"),
+         badgeId.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(badgeId)},
+    };
+
+    this->turtegRequest(
+        QStringLiteral("/entitlements/%1/badges").arg(this->turtegUserId_),
+        body,
+        [self, userId, badgeId, title, rawBadge](const QJsonObject &) {
+            if (!self)
+            {
+                return;
+            }
+            self->turtegSelected_ = badgeId;
+            if (auto *provider = getApp()->getTurtegBotBadges())
+            {
+                provider->setUserBadge(
+                    userId, rawBadge.isEmpty()
+                                ? nullptr
+                                : TurtegBotBadges::makeBadgeFromJson(rawBadge));
+                provider->reload();
+            }
+            self->actionInFlight_ = false;
+            self->setStatus({});
+            if (self->channel_ != nullptr)
+            {
+                self->channel_->addSystemMessage(
+                    badgeId.isEmpty()
+                        ? QStringLiteral("TurtegBot badge hidden.")
+                        : QStringLiteral("TurtegBot badge set to: %1")
+                              .arg(title));
+            }
+            self->rebuildContent();
+            self->updatePreview();
+        },
+        [self, prev](const QString &error) {
+            if (!self)
+            {
+                return;
+            }
+            self->actionInFlight_ = false;
+            self->turtegSelected_ = prev;
+            self->setStatus(
+                QStringLiteral("Could not change TurtegBot badge: %1")
+                    .arg(error),
+                true);
+            self->rebuildContent();
+        });
 }
 
 void TwitchBadgePickerDialog::loadJilChatBadges(bool force)

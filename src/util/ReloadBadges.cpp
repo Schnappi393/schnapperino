@@ -33,6 +33,11 @@
 #include "providers/sevenoverlay/SevenOverlayBadges.hpp"
 #include "providers/solrino/SolrinoBadges.hpp"
 #include "providers/streamnook/StreamNookBadges.hpp"
+#include "providers/chatty/ChattyBadges.hpp"
+#include "providers/cyex/CyexDeckBadges.hpp"
+#include "providers/cyex/CyexTvBadges.hpp"
+#include "providers/flosschat/FlossChatBadges.hpp"
+#include "providers/turtegbot/TurtegBotBadges.hpp"
 #include "providers/uchat/UChatBadges.hpp"
 #include "providers/wydios/WydiosBadges.hpp"
 #include "singletons/Settings.hpp"
@@ -480,6 +485,26 @@ void reloadBadgeProviders(const ChannelPtr &channel)
     if (settings->showBadgesUChat)
     {
         app->getUChatBadges()->reload(report("UChat badges"));
+    }
+    if (settings->showBadgesCyexTv)
+    {
+        app->getCyexTvBadges()->reload(report("cyex.tv badges"));
+    }
+    if (settings->showBadgesCyexDeck)
+    {
+        app->getCyexDeckBadges()->reload(report("cyex deck badges"));
+    }
+    if (settings->showBadgesChatty)
+    {
+        app->getChattyBadges()->reload(report("Chatty badges"));
+    }
+    if (settings->showBadgesTurtegBot)
+    {
+        app->getTurtegBotBadges()->reload(report("TurtegBot badges"));
+    }
+    if (settings->showBadgesFlossChat)
+    {
+        app->getFlossChatBadges()->reload(report("FlossChat badges"));
     }
     if (settings->showBadgesWydios)
     {

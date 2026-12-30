@@ -148,6 +148,21 @@ constexpr std::array EXTRA_PROVIDERS{
     ExtraProvider{.kind = CustomBadgeKind::UChat,
                   .key = u"uc",
                   .name = u"UChat"},
+    ExtraProvider{.kind = CustomBadgeKind::CyexTv,
+                  .key = u"ctv",
+                  .name = u"Cyex TV"},
+    ExtraProvider{.kind = CustomBadgeKind::CyexDeck,
+                  .key = u"cdk",
+                  .name = u"Cyex Deck"},
+    ExtraProvider{.kind = CustomBadgeKind::Chatty,
+                  .key = u"chy",
+                  .name = u"Chatty"},
+    ExtraProvider{.kind = CustomBadgeKind::TurtegBot,
+                  .key = u"tgb",
+                  .name = u"TurtegBot"},
+    ExtraProvider{.kind = CustomBadgeKind::FlossChat,
+                  .key = u"flc",
+                  .name = u"FlossChat"},
 };
 
 /// The key of a badge and what to call it. The key is empty for

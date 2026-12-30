@@ -66,6 +66,11 @@
 #include "providers/twitch/TwitchIrc.hpp"
 #include "providers/twitch/TwitchIrcServer.hpp"
 #include "providers/twitch/TwitchUsers.hpp"
+#include "providers/chatty/ChattyBadges.hpp"
+#include "providers/cyex/CyexDeckBadges.hpp"
+#include "providers/cyex/CyexTvBadges.hpp"
+#include "providers/flosschat/FlossChatBadges.hpp"
+#include "providers/turtegbot/TurtegBotBadges.hpp"
 #include "providers/uchat/UChatBadges.hpp"
 #include "providers/twitch/UserColor.hpp"
 #include "providers/wydios/WydiosBadges.hpp"
@@ -1785,6 +1790,11 @@ void MessageBuilder::refreshThirdPartyBadges(Message &message,
     builder.appendBetterinoBadges(message.userID);
     builder.appendPolandBotBadges(message.userID);
     builder.appendUChatBadges(message.userID);
+    builder.appendCyexTvBadges(message.userID);
+    builder.appendCyexDeckBadges(message.userID);
+    builder.appendChattyBadges(message.userID, message.loginName);
+    builder.appendTurtegBotBadges(message.userID);
+    builder.appendFlossChatBadges(message.userID);
     builder.appendSevenOverlayBadges(message.userID);
     builder.appendBChatBadges(message.userID);
     builder.appendWydiosBadges(message.userID);
@@ -2717,6 +2727,11 @@ std::pair<MessagePtrMut, HighlightAlert> MessageBuilder::makeIrcMessage(
         builder.appendBetterinoBadges(userID);
         builder.appendPolandBotBadges(userID);
         builder.appendUChatBadges(userID);
+        builder.appendCyexTvBadges(userID);
+        builder.appendCyexDeckBadges(userID);
+        builder.appendChattyBadges(userID, builder->loginName);
+        builder.appendTurtegBotBadges(userID);
+        builder.appendFlossChatBadges(userID);
         builder.appendSevenOverlayBadges(userID);
         builder.appendBChatBadges(userID);
         builder.appendWydiosBadges(userID);
@@ -4500,6 +4515,67 @@ void MessageBuilder::appendUChatBadges(const QString &userID)
     }
 }
 
+void MessageBuilder::appendCyexTvBadges(const QString &userID)
+{
+    if (!getSettings()->showBadgesCyexTv)
+    {
+        return;
+    }
+    if (auto badge = getApp()->getCyexTvBadges()->getBadge(userID))
+    {
+        auto *el = this->emplace<BadgeElement>(*badge,
+                                               MessageElementFlag::BadgeExtra);
+        el->setCustomBadgeKind(CustomBadgeKind::CyexTv);
+        this->message().externalBadges.emplace_back((*badge)->name.string);
+    }
+}
+
+void MessageBuilder::appendCyexDeckBadges(const QString &userID)
+{
+    for (const auto &badge : getApp()->getCyexDeckBadges()->getBadges(userID))
+    {
+        auto *el =
+            this->emplace<BadgeElement>(badge, MessageElementFlag::BadgeExtra);
+        el->setCustomBadgeKind(CustomBadgeKind::CyexDeck);
+        this->message().externalBadges.emplace_back(badge->name.string);
+    }
+}
+
+void MessageBuilder::appendChattyBadges(const QString &userID,
+                                        const QString &loginName)
+{
+    for (const auto &badge :
+         getApp()->getChattyBadges()->getBadges(userID, loginName))
+    {
+        auto *el =
+            this->emplace<BadgeElement>(badge, MessageElementFlag::BadgeExtra);
+        el->setCustomBadgeKind(CustomBadgeKind::Chatty);
+        this->message().externalBadges.emplace_back(badge->name.string);
+    }
+}
+
+void MessageBuilder::appendTurtegBotBadges(const QString &userID)
+{
+    for (const auto &badge : getApp()->getTurtegBotBadges()->getBadges(userID))
+    {
+        auto *el =
+            this->emplace<BadgeElement>(badge, MessageElementFlag::BadgeExtra);
+        el->setCustomBadgeKind(CustomBadgeKind::TurtegBot);
+        this->message().externalBadges.emplace_back(badge->name.string);
+    }
+}
+
+void MessageBuilder::appendFlossChatBadges(const QString &userID)
+{
+    for (const auto &badge : getApp()->getFlossChatBadges()->getBadges(userID))
+    {
+        auto *el =
+            this->emplace<BadgeElement>(badge, MessageElementFlag::BadgeExtra);
+        el->setCustomBadgeKind(CustomBadgeKind::FlossChat);
+        this->message().externalBadges.emplace_back(badge->name.string);
+    }
+}
+
 void MessageBuilder::appendSevenOverlayBadges(const QString &userID)
 {
     // 7Overlay is asked per user, so not at all while its badges are off
@@ -4922,6 +4998,11 @@ MessagePtr MessageBuilder::makeSelfBadgePreviewMessage(
     builder.appendBetterinoBadges(userId);
     builder.appendPolandBotBadges(userId);
     builder.appendUChatBadges(userId);
+    builder.appendCyexTvBadges(userId);
+    builder.appendCyexDeckBadges(userId);
+    builder.appendChattyBadges(userId, loginName);
+    builder.appendTurtegBotBadges(userId);
+    builder.appendFlossChatBadges(userId);
     builder.appendSevenOverlayBadges(userId);
     builder.appendBChatBadges(userId);
     builder.appendWydiosBadges(userId);

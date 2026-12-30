@@ -44,6 +44,11 @@
 #include "providers/twitch/TwitchBadge.hpp"
 #include "providers/twitch/TwitchBadges.hpp"
 #include "providers/twitch/TwitchChannel.hpp"
+#include "providers/chatty/ChattyBadges.hpp"
+#include "providers/cyex/CyexDeckBadges.hpp"
+#include "providers/cyex/CyexTvBadges.hpp"
+#include "providers/flosschat/FlossChatBadges.hpp"
+#include "providers/turtegbot/TurtegBotBadges.hpp"
 #include "providers/uchat/UChatBadges.hpp"
 #include "singletons/WindowManager.hpp"
 #include "Test.hpp"
@@ -247,6 +252,31 @@ public:
         return &this->uchatBadges;
     }
 
+    CyexTvBadges *getCyexTvBadges() override
+    {
+        return &this->cyexTvBadges;
+    }
+
+    CyexDeckBadges *getCyexDeckBadges() override
+    {
+        return &this->cyexDeckBadges;
+    }
+
+    ChattyBadges *getChattyBadges() override
+    {
+        return &this->chattyBadges;
+    }
+
+    TurtegBotBadges *getTurtegBotBadges() override
+    {
+        return &this->turtegBotBadges;
+    }
+
+    FlossChatBadges *getFlossChatBadges() override
+    {
+        return &this->flossChatBadges;
+    }
+
     mock::EmptyLogging logging;
     AccountController accounts;
     mock::EmoteController emotes;
@@ -278,6 +308,11 @@ public:
     BetterinoBadges betterinoBadges;
     PolandBotBadges polandBotBadges;
     UChatBadges uchatBadges;
+    CyexTvBadges cyexTvBadges;
+    CyexDeckBadges cyexDeckBadges;
+    ChattyBadges chattyBadges;
+    TurtegBotBadges turtegBotBadges;
+    FlossChatBadges flossChatBadges;
 };
 
 std::pair<const EmoteName, EmotePtr> makeEmote(Emote &&emote)

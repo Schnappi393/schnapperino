@@ -17,7 +17,8 @@ using MessagePtr = std::shared_ptr<const Message>;
 
 /// Loads the badges of the third-party providers again (Homies, FolhinhaBot,
 /// Moltorino, JilChat, Bluzyrino, DankChat, Solrino, Satorino, Moddex,
-/// Betterino, Poland_BOT, UChat, BChat,
+/// Betterino, Poland_BOT, UChat, Cyex TV, Cyex Deck, Chatty, TurtegBot,
+/// FlossChat, BChat,
 /// StreamNook, Chatterino,
 /// FrankerFaceZ, FFZ:AP, Chatsen).
 ///
