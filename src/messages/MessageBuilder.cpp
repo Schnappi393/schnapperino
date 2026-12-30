@@ -4535,6 +4535,10 @@ void MessageBuilder::appendCyexTvBadges(const QString &userID)
 
 void MessageBuilder::appendCyexDeckBadges(const QString &userID)
 {
+    if (!getSettings()->showBadgesCyexDeck)
+    {
+        return;
+    }
     for (const auto &badge : getApp()->getCyexDeckBadges()->getBadges(userID))
     {
         auto *el =

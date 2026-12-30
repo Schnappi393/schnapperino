@@ -36,7 +36,8 @@ constexpr auto COSMETICS_URL = "https://api.cyex.tv/v1/cosmetics";
 constexpr auto USERS_URL = "https://api.cyex.tv/v1/cosmetics/users";
 constexpr qsizetype MAX_PAYLOAD_SIZE = 16 * 1024 * 1024;
 constexpr auto CATALOG_REFRESH_INTERVAL = 15min;
-constexpr auto USER_CACHE_TTL = 5min;
+constexpr auto USER_CACHE_TTL = 60s;
+constexpr auto LOCAL_PIN_TTL = 90s;
 constexpr std::size_t MAX_CACHED_USERS = 5000;
 constexpr std::size_t MAX_BATCH_IDS = 100;
 constexpr int FLUSH_DELAY_MS = 150;
@@ -456,6 +457,7 @@ void CyexTvBadges::setUserBadge(const QString &userID,
         return;
     }
 
+    const auto now = std::chrono::steady_clock::now();
     {
         std::unique_lock lock(this->mutex_);
         if (badgeId && !badgeId->isEmpty())
@@ -466,14 +468,16 @@ void CyexTvBadges::setUserBadge(const QString &userID,
             }
             this->twitchUsers_[userID] = CachedUser{
                 .badgeId = *badgeId,
-                .fetchedAt = std::chrono::steady_clock::now(),
+                .fetchedAt = now,
+                .pinnedUntil = now + LOCAL_PIN_TTL,
             };
         }
         else
         {
             this->twitchUsers_[userID] = CachedUser{
                 .badgeId = {},
-                .fetchedAt = std::chrono::steady_clock::now(),
+                .fetchedAt = now,
+                .pinnedUntil = now + LOCAL_PIN_TTL,
             };
         }
         this->trimCacheLocked(this->twitchUsers_);
@@ -602,6 +606,17 @@ void CyexTvBadges::lookupBatch(const QString &platform,
                     const QString nextBadge =
                         foundIt != found.end() ? foundIt->second : QString{};
                     const auto prevIt = cache.find(id);
+                    const bool isPinned =
+                        prevIt != cache.end() && now < prevIt->second.pinnedUntil;
+                    if (isPinned)
+                    {
+                        if (nextBadge == prevIt->second.badgeId)
+                        {
+                            prevIt->second.pinnedUntil = {};
+                            prevIt->second.fetchedAt = now;
+                        }
+                        continue;
+                    }
                     const QString prevBadge =
                         prevIt != cache.end() ? prevIt->second.badgeId
                                               : QString{};
@@ -698,9 +713,23 @@ bool CyexTvBadges::applyCatalog(const QByteArray &payload)
         }
     }
 
-    const auto count = nextCatalog.size();
+    const auto now = std::chrono::steady_clock::now();
+    std::size_t count = 0;
     {
         std::unique_lock lock(this->mutex_);
+        for (const auto &[_, user] : this->twitchUsers_)
+        {
+            if (now < user.pinnedUntil && !user.badgeId.isEmpty() &&
+                !nextCatalog.contains(user.badgeId))
+            {
+                if (const auto oldIt = this->catalog_.find(user.badgeId);
+                    oldIt != this->catalog_.end())
+                {
+                    nextCatalog.emplace(oldIt->first, oldIt->second);
+                }
+            }
+        }
+        count = nextCatalog.size();
         this->catalog_.swap(nextCatalog);
     }
 
@@ -735,10 +764,12 @@ void CyexTvBadges::reload(const std::function<void(bool)> &onDone)
         for (auto &[_, user] : this->twitchUsers_)
         {
             user.fetchedAt = expired;
+            user.pinnedUntil = {};
         }
         for (auto &[_, user] : this->kickUsers_)
         {
             user.fetchedAt = expired;
+            user.pinnedUntil = {};
         }
     }
     this->load(onDone);

@@ -51,6 +51,7 @@ private:
     struct CachedUser {
         QString badgeId;
         std::chrono::steady_clock::time_point fetchedAt;
+        std::chrono::steady_clock::time_point pinnedUntil{};
     };
 
     bool applyCatalog(const QByteArray &payload);

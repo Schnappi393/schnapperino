@@ -11,6 +11,7 @@
 #include <QString>
 #include <QTimer>
 
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <shared_mutex>
@@ -47,6 +48,10 @@ private:
         QString img2;
         QString img4;
     };
+    struct LocalOverride {
+        std::vector<EmotePtr> badges;
+        std::chrono::steady_clock::time_point expiresAt;
+    };
 
     bool applyCatalog(const QByteArray &payload);
     bool applyUsers(const QByteArray &payload);
@@ -59,6 +64,7 @@ private:
     mutable std::shared_mutex mutex_;
     std::unordered_map<QString, CatalogEntry> catalog_;
     std::unordered_map<QString, std::vector<EmotePtr>> users_;
+    std::unordered_map<QString, LocalOverride> localOverrides_;
     QString usersEtag_;
     bool initialized_ = false;
     bool requestInFlight_ = false;

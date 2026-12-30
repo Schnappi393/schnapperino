@@ -8930,6 +8930,7 @@ void TwitchBadgePickerDialog::disconnectCyex()
     this->cyexDeckLoaded_ = false;
     this->cyexDeckBadges_.clear();
     this->cyexDeckSelected_.clear();
+    this->cyexDeckPlus_ = {};
     this->setStatus({});
     this->rebuildContent();
 }
@@ -9034,12 +9035,43 @@ void TwitchBadgePickerDialog::loadCyexTv(bool force)
                 });
             }
 
+            if (auto *provider = getApp()->getCyexTvBadges())
+            {
+                const auto account =
+                    getApp()->getAccounts()->twitch.getCurrent();
+                if (account && !account->isAnon())
+                {
+                    QJsonObject selectedRaw;
+                    if (!self->cyexTvSelected_.isEmpty())
+                    {
+                        for (const auto &opt :
+                             std::as_const(self->cyexTvBadges_))
+                        {
+                            if (opt.id == self->cyexTvSelected_)
+                            {
+                                selectedRaw = opt.rawBadge;
+                                break;
+                            }
+                        }
+                    }
+                    provider->setUserBadge(
+                        account->getUserId(),
+                        self->cyexTvSelected_.isEmpty()
+                            ? std::nullopt
+                            : std::optional<QString>(self->cyexTvSelected_),
+                        !selectedRaw.isEmpty()
+                            ? CyexTvBadges::makeBadgeFromGraphQL(selectedRaw)
+                            : nullptr);
+                }
+            }
+
             self->cyexTvLoading_ = false;
             self->cyexTvLoaded_ = true;
             if (self->view_ == View::CyexTv)
             {
                 self->setStatus({});
                 self->rebuildContent();
+                self->updatePreview();
             }
         },
         [self](const QString &error) {
@@ -9198,10 +9230,32 @@ void TwitchBadgePickerDialog::selectCyexTv(const QString &badgeId,
 
     const auto userId = account->getUserId();
     const auto prev = this->cyexTvSelected_;
+    QJsonObject prevRawBadge;
+    if (!prev.isEmpty())
+    {
+        for (const auto &opt : std::as_const(this->cyexTvBadges_))
+        {
+            if (opt.id == prev)
+            {
+                prevRawBadge = opt.rawBadge;
+                break;
+            }
+        }
+    }
+
     this->cyexTvSelected_ = badgeId;
+    if (auto *provider = getApp()->getCyexTvBadges())
+    {
+        provider->setUserBadge(
+            userId,
+            badgeId.isEmpty() ? std::nullopt : std::optional<QString>(badgeId),
+            !rawBadge.isEmpty() ? CyexTvBadges::makeBadgeFromGraphQL(rawBadge)
+                                : nullptr);
+    }
     this->actionInFlight_ = true;
     this->setStatus(QStringLiteral("Updating cyex.tv badge..."));
     this->rebuildContent();
+    this->updatePreview();
 
     const QPointer<TwitchBadgePickerDialog> self = this;
     const auto mutation = QStringLiteral(
@@ -9250,17 +9304,28 @@ void TwitchBadgePickerDialog::selectCyexTv(const QString &badgeId,
             self->rebuildContent();
             self->updatePreview();
         },
-        [self, prev](const QString &error) {
+        [self, userId, prev, prevRawBadge](const QString &error) {
             if (!self)
             {
                 return;
             }
             self->actionInFlight_ = false;
             self->cyexTvSelected_ = prev;
+            if (auto *provider = getApp()->getCyexTvBadges())
+            {
+                provider->setUserBadge(
+                    userId,
+                    prev.isEmpty() ? std::nullopt
+                                   : std::optional<QString>(prev),
+                    !prevRawBadge.isEmpty()
+                        ? CyexTvBadges::makeBadgeFromGraphQL(prevRawBadge)
+                        : nullptr);
+            }
             self->setStatus(
                 QStringLiteral("Could not change cyex.tv badge: %1").arg(error),
                 true);
             self->rebuildContent();
+            self->updatePreview();
         });
 }
 
@@ -9325,6 +9390,7 @@ void TwitchBadgePickerDialog::applyCyexDeckData(const QJsonObject &deckObj,
     }
 
     const auto plus = deckObj.value(QStringLiteral("plus")).toObject();
+    this->cyexDeckPlus_ = plus;
     if (plus.value(QStringLiteral("active")).toBool() &&
         plus.value(QStringLiteral("shown")).toBool())
     {
@@ -9567,10 +9633,43 @@ void TwitchBadgePickerDialog::selectCyexDeck(const QString &badgeId,
 
     const auto userId = account->getUserId();
     const auto prev = this->cyexDeckSelected_;
+    std::vector<EmotePtr> prevBadges;
+    if (auto *provider = getApp()->getCyexDeckBadges())
+    {
+        prevBadges = provider->getBadges(userId);
+        std::vector<EmotePtr> optimistic;
+        if (!badgeId.isEmpty())
+        {
+            for (const auto &opt : std::as_const(this->cyexDeckBadges_))
+            {
+                if (opt.id == badgeId)
+                {
+                    if (auto emote =
+                            CyexDeckBadges::makeBadgeFromGraphQL(opt.rawBadge))
+                    {
+                        optimistic.push_back(std::move(emote));
+                    }
+                    break;
+                }
+            }
+        }
+        if (this->cyexDeckPlus_.value(QStringLiteral("active")).toBool() &&
+            this->cyexDeckPlus_.value(QStringLiteral("shown")).toBool())
+        {
+            if (auto plusEmote = CyexDeckBadges::makePlusBadgeFromGraphQL(
+                    this->cyexDeckPlus_.value(QStringLiteral("live")).toArray()))
+            {
+                optimistic.push_back(std::move(plusEmote));
+            }
+        }
+        provider->setUserBadges(userId, std::move(optimistic));
+    }
+
     this->cyexDeckSelected_ = badgeId;
     this->actionInFlight_ = true;
     this->setStatus(QStringLiteral("Updating cyex deck badge..."));
     this->rebuildContent();
+    this->updatePreview();
 
     const QPointer<TwitchBadgePickerDialog> self = this;
     const auto mutation = QStringLiteral(
@@ -9600,10 +9699,6 @@ void TwitchBadgePickerDialog::selectCyexDeck(const QString &badgeId,
             }
             self->applyCyexDeckData(
                 data.value(QStringLiteral("pickDeckBadge")).toObject(), userId);
-            if (auto *provider = getApp()->getCyexDeckBadges())
-            {
-                provider->reload();
-            }
             self->actionInFlight_ = false;
             self->setStatus({});
             if (self->channel_ != nullptr)
@@ -9617,18 +9712,23 @@ void TwitchBadgePickerDialog::selectCyexDeck(const QString &badgeId,
             self->rebuildContent();
             self->updatePreview();
         },
-        [self, prev](const QString &error) {
+        [self, userId, prev, prevBadges](const QString &error) {
             if (!self)
             {
                 return;
             }
             self->actionInFlight_ = false;
             self->cyexDeckSelected_ = prev;
+            if (auto *provider = getApp()->getCyexDeckBadges())
+            {
+                provider->setUserBadges(userId, prevBadges);
+            }
             self->setStatus(
                 QStringLiteral("Could not change cyex deck badge: %1")
                     .arg(error),
                 true);
             self->rebuildContent();
+            self->updatePreview();
         });
 }
 

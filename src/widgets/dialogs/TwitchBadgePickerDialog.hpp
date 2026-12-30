@@ -480,6 +480,7 @@ private:
     bool cyexDeckAvailable_ = true;
     QVector<CyexDeckBadgeOption> cyexDeckBadges_;
     QString cyexDeckSelected_;
+    QJsonObject cyexDeckPlus_;
 
     QString turtegToken_;
     bool turtegTokenRead_ = false;

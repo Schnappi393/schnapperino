@@ -34,8 +34,26 @@ constexpr auto CATALOG_URL = "https://api.cyex.tv/v1/deck/badges";
 constexpr auto USERS_URL =
     "https://api.cyex.tv/v1/deck/badges/users?platform=twitch";
 constexpr qsizetype MAX_PAYLOAD_SIZE = 16 * 1024 * 1024;
-constexpr auto REFRESH_INTERVAL = 5min;
+constexpr auto REFRESH_INTERVAL = 60s;
+constexpr auto LOCAL_OVERRIDE_TTL = 10min;
 constexpr QSize BADGE_BASE_SIZE(18, 18);
+
+bool sameBadgeIds(const std::vector<EmotePtr> &a,
+                  const std::vector<EmotePtr> &b)
+{
+    if (a.size() != b.size())
+    {
+        return false;
+    }
+    for (std::size_t i = 0; i < a.size(); ++i)
+    {
+        if (!a[i] || !b[i] || a[i]->id.string != b[i]->id.string)
+        {
+            return false;
+        }
+    }
+    return true;
+}
 
 bool validUserId(const QString &id)
 {
@@ -299,7 +317,7 @@ void CyexDeckBadges::initialize()
 
 std::vector<EmotePtr> CyexDeckBadges::getBadges(const QString &userID) const
 {
-    if (!validUserId(userID))
+    if (!getSettings()->showBadgesCyexDeck || !validUserId(userID))
     {
         return {};
     }
@@ -320,6 +338,10 @@ void CyexDeckBadges::setUserBadges(const QString &userID,
     }
     {
         std::unique_lock lock(this->mutex_);
+        this->localOverrides_[userID] = LocalOverride{
+            .badges = badges,
+            .expiresAt = std::chrono::steady_clock::now() + LOCAL_OVERRIDE_TTL,
+        };
         if (badges.empty())
         {
             this->users_.erase(userID);
@@ -480,9 +502,39 @@ bool CyexDeckBadges::applyUsers(const QByteArray &payload)
         }
     }
 
-    const auto count = nextUsers.size();
+    const auto now = std::chrono::steady_clock::now();
+    std::size_t count = 0;
     {
         std::unique_lock lock(this->mutex_);
+        for (auto it = this->localOverrides_.begin();
+             it != this->localOverrides_.end();)
+        {
+            if (now >= it->second.expiresAt)
+            {
+                it = this->localOverrides_.erase(it);
+                continue;
+            }
+            const auto srvIt = nextUsers.find(it->first);
+            const bool matchesServer =
+                (srvIt == nextUsers.end() && it->second.badges.empty()) ||
+                (srvIt != nextUsers.end() &&
+                 sameBadgeIds(srvIt->second, it->second.badges));
+            if (matchesServer)
+            {
+                it = this->localOverrides_.erase(it);
+                continue;
+            }
+            if (it->second.badges.empty())
+            {
+                nextUsers.erase(it->first);
+            }
+            else
+            {
+                nextUsers[it->first] = it->second.badges;
+            }
+            ++it;
+        }
+        count = nextUsers.size();
         this->users_.swap(nextUsers);
     }
 
@@ -512,6 +564,7 @@ void CyexDeckBadges::reload(const std::function<void(bool)> &onDone)
 {
     {
         std::unique_lock lock(this->mutex_);
+        this->localOverrides_.clear();
         this->usersEtag_.clear();
     }
     this->load(onDone);
