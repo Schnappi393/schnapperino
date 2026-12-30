@@ -128,8 +128,9 @@ enum class UsernamePaintSource : std::uint8_t {
     SevenTV,
     BetterTTV,
     JilTV,
+    CyexTV,
     /// What the user has; with several, JilTV (when it comes first), then
-    /// 7TV, then BetterTTV.
+    /// 7TV, then BetterTTV, then cyex.tv.
     Automatic,
     Off,
 };
@@ -661,6 +662,7 @@ public:
     BoolSetting showBadgesFlossChat = {"/appearance/badges/flosschat", true};
     BoolSetting showBadgesThisge = {"/appearance/badges/thisge", true};
     BoolSetting showBadgesTwir = {"/appearance/badges/twir", true};
+    BoolSetting showBadgesPreviews = {"/appearance/badges/previews", true};
     IntSetting badgePickerWidth = {"/misc/badgePickerWidth", 0};
     IntSetting badgePickerHeight = {"/misc/badgePickerHeight", 0};
     /// Per channel, the emote provider that wins on equal names, as
@@ -1808,6 +1810,9 @@ constexpr magic_enum::customize::customize_t
 
         case chatterino::UsernamePaintSource::JilTV:
             return "JilTV";
+
+        case chatterino::UsernamePaintSource::CyexTV:
+            return "cyex.tv";
 
         case chatterino::UsernamePaintSource::BetterTTV:
         case chatterino::UsernamePaintSource::Automatic:

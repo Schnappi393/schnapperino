@@ -50,6 +50,7 @@
 #include "providers/flosschat/FlossChatBadges.hpp"
 #include "providers/thisge/ThisgeBadges.hpp"
 #include "providers/twir/TwirBadges.hpp"
+#include "providers/previews/PreviewsBadges.hpp"
 #include "providers/turtegbot/TurtegBotBadges.hpp"
 #include "providers/uchat/UChatBadges.hpp"
 #include "singletons/WindowManager.hpp"
@@ -289,6 +290,11 @@ public:
         return &this->twirBadges;
     }
 
+    PreviewsBadges *getPreviewsBadges() override
+    {
+        return &this->previewsBadges;
+    }
+
     mock::EmptyLogging logging;
     AccountController accounts;
     mock::EmoteController emotes;
@@ -327,6 +333,7 @@ public:
     FlossChatBadges flossChatBadges;
     ThisgeBadges thisgeBadges;
     TwirBadges twirBadges;
+    PreviewsBadges previewsBadges;
 };
 
 std::pair<const EmoteName, EmotePtr> makeEmote(Emote &&emote)

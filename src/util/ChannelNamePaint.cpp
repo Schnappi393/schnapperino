@@ -183,7 +183,8 @@ std::shared_ptr<Paint> channelNamePaint(const QString &login,
     // A broadcaster who hasn't chatted isn't known to 7TV's live updates
     const auto source = getSettings()->usernamePaintSource.getEnum();
     if (source != UsernamePaintSource::SevenTV &&
-        source != UsernamePaintSource::Automatic)
+        source != UsernamePaintSource::Automatic &&
+        source != UsernamePaintSource::CyexTV)
     {
         return nullptr;
     }

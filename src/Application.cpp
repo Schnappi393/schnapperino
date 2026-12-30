@@ -85,6 +85,7 @@
 #include "providers/flosschat/FlossChatBadges.hpp"
 #include "providers/thisge/ThisgeBadges.hpp"
 #include "providers/twir/TwirBadges.hpp"
+#include "providers/previews/PreviewsBadges.hpp"
 #include "providers/turtegbot/TurtegBotBadges.hpp"
 #include "providers/uchat/UChatBadges.hpp"
 #include "providers/twitch/ChannelPointReward.hpp"
@@ -265,6 +266,7 @@ Application::Application(Settings &_settings, const Paths &paths,
     , flossChatBadges(new FlossChatBadges)
     , thisgeBadges(new ThisgeBadges)
     , twirBadges(new TwirBadges)
+    , previewsBadges(new PreviewsBadges)
     , bchatBadges(new BChatBadges)
     , wydiosBadges(new WydiosBadges)
     , sevenOverlayBadges(new SevenOverlayBadges)
@@ -372,6 +374,7 @@ void Application::initialize(Settings &settings, const Paths &paths)
     this->flossChatBadges->initialize();
     this->thisgeBadges->initialize();
     this->twirBadges->initialize();
+    this->previewsBadges->initialize();
     this->bchatBadges->initialize();
     this->chatleeBadges->initialize();
     this->streamNookBadges->initialize();
@@ -770,6 +773,12 @@ TwirBadges *Application::getTwirBadges()
     return this->twirBadges.get();
 }
 
+PreviewsBadges *Application::getPreviewsBadges()
+{
+    assert(this->previewsBadges);
+    return this->previewsBadges.get();
+}
+
 BChatBadges *Application::getBChatBadges()
 {
     assert(this->bchatBadges);
@@ -1142,6 +1151,7 @@ void Application::stop()
     this->flossChatBadges.reset();
     this->thisgeBadges.reset();
     this->twirBadges.reset();
+    this->previewsBadges.reset();
     this->bchatBadges.reset();
     this->wydiosBadges.reset();
     this->sevenOverlayBadges.reset();

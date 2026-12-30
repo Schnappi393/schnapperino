@@ -63,7 +63,13 @@ QMarginsF Paint::overflowMargins(float scale) const
 
 QString Paint::sourceName() const
 {
-    return QStringLiteral("7TV");
+    return this->sourceName_.isEmpty() ? QStringLiteral("7TV")
+                                       : this->sourceName_;
+}
+
+void Paint::setSourceName(QString name)
+{
+    this->sourceName_ = std::move(name);
 }
 
 qint64 Paint::sourcePixmapCacheKey() const

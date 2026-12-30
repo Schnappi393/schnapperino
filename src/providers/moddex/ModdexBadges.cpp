@@ -238,8 +238,51 @@ ModdexBadges::~ModdexBadges()
     this->socket_.close();
 }
 
+EmotePtr ModdexBadges::makeBadgeFromSlug(const QString &slug,
+                                         const QString &name, bool animated)
+{
+    if (slug.isEmpty() || slug.size() > 128)
+    {
+        return nullptr;
+    }
+    const auto folder =
+        animated ? slug + QStringLiteral("-animated") : slug;
+    const auto base =
+        QStringLiteral("https://moddex.tv/badges/%1").arg(folder);
+    const auto img1 = base + QStringLiteral("/1x.webp");
+    const auto img2 = base + QStringLiteral("/2x.webp");
+    const auto img4 = base + QStringLiteral("/4x.webp");
+    auto title = name.trimmed();
+    if (title.isEmpty())
+    {
+        title = slug;
+    }
+    const auto tooltip =
+        (title.startsWith(u"moddex"_s, Qt::CaseInsensitive)
+             ? title
+             : u"Moddex "_s + title)
+            .toHtmlEscaped();
+
+    return std::make_shared<const Emote>(Emote{
+        .name = EmoteName{u"moddex:"_s + slug},
+        .images =
+            ImageSet{
+                Image::fromUrl(Url{img1}, 1.0, BADGE_BASE_SIZE),
+                Image::fromUrl(Url{img2}, 0.5, BADGE_BASE_SIZE * 2),
+                Image::fromUrl(Url{img4}, 0.25, BADGE_BASE_SIZE * 4),
+            },
+        .tooltip = Tooltip{tooltip},
+        .homePage = Url{u"https://moddex.tv"_s},
+        .id = EmoteId{slug},
+    });
+}
+
 std::optional<EmotePtr> ModdexBadges::getBadge(const QString &userID) const
 {
+    if (!getSettings()->showBadgesModdex)
+    {
+        return std::nullopt;
+    }
     std::shared_lock lock(this->mutex_);
     const auto found = this->users_.find(userID);
     if (found == this->users_.end())
@@ -247,6 +290,41 @@ std::optional<EmotePtr> ModdexBadges::getBadge(const QString &userID) const
         return std::nullopt;
     }
     return found->second;
+}
+
+void ModdexBadges::setUserBadge(const QString &userID, const QString &slug,
+                                EmotePtr emote)
+{
+    if (!validUserId(userID))
+    {
+        return;
+    }
+    const auto cleanSlug = slug.trimmed();
+    {
+        std::unique_lock lock(this->mutex_);
+        if (!cleanSlug.isEmpty() && !emote)
+        {
+            if (const auto catIt = this->catalog_.find(cleanSlug);
+                catIt != this->catalog_.end())
+            {
+                emote = catIt->second;
+            }
+        }
+        this->localOverrides_[userID] = LocalOverride{
+            .slug = cleanSlug,
+            .emote = emote,
+            .expiresAt = std::chrono::steady_clock::now() + 30s,
+        };
+        if (cleanSlug.isEmpty() || !emote)
+        {
+            this->users_.erase(userID);
+        }
+        else
+        {
+            this->users_.insert_or_assign(userID, std::move(emote));
+        }
+    }
+    WindowManager::notifyBadgesUpdated(userID);
 }
 
 bool ModdexBadges::applyPayload(const QByteArray &payload)
@@ -295,9 +373,38 @@ bool ModdexBadges::applyPayload(const QByteArray &payload)
         }
     }
 
-    const auto count = users.size();
+    const auto now = std::chrono::steady_clock::now();
+    std::size_t count = 0;
     {
         std::unique_lock lock(this->mutex_);
+        for (auto it = this->localOverrides_.begin();
+             it != this->localOverrides_.end();)
+        {
+            if (now >= it->second.expiresAt)
+            {
+                it = this->localOverrides_.erase(it);
+                continue;
+            }
+            const auto srvIt = users.find(it->first);
+            const QString srvSlug =
+                srvIt != users.end() && srvIt->second ? srvIt->second->id.string
+                                                      : QString{};
+            if (srvSlug == it->second.slug)
+            {
+                it = this->localOverrides_.erase(it);
+                continue;
+            }
+            if (it->second.slug.isEmpty() || !it->second.emote)
+            {
+                users.erase(it->first);
+            }
+            else
+            {
+                users.insert_or_assign(it->first, it->second.emote);
+            }
+            ++it;
+        }
+        count = users.size();
         this->catalog_.swap(catalog);
         this->users_.swap(users);
     }
@@ -482,6 +589,7 @@ void ModdexBadges::socketMessage(quint64 generation, const QByteArray &data)
         {
             {
                 std::unique_lock lock(this->mutex_);
+                this->localOverrides_.erase(userId);
                 this->users_.erase(userId);
             }
             WindowManager::notifyBadgesUpdated(userId);
@@ -492,6 +600,7 @@ void ModdexBadges::socketMessage(quint64 generation, const QByteArray &data)
         bool found = false;
         {
             std::unique_lock lock(this->mutex_);
+            this->localOverrides_.erase(userId);
             const auto badgeIt = this->catalog_.find(slug);
             if (badgeIt != this->catalog_.end())
             {

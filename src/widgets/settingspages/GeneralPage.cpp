@@ -1469,6 +1469,11 @@ void GeneralPage::initLayout(GeneralPageView &layout)
         ->setTooltip("Badges from Twir (twir.app/api/v1/public/badges). "
                      "Nothing is requested while this is off.")
         ->addTo(layout);
+    SettingWidget::checkbox("Previews", s.showBadgesPreviews)
+        ->addKeywords({"previews", "previews-app", "badges"})
+        ->setTooltip("Subscriber badges from Previews (previews-app.com). "
+                     "Nothing is requested while this is off.")
+        ->addTo(layout);
     SettingWidget::checkbox("7Overlay", s.showBadgesSevenOverlay)
         ->addKeywords({"7overlay", "seven overlay"})
         ->setTooltip("The badge a 7Overlay user picked to show, looked up per "
@@ -1782,9 +1787,12 @@ void GeneralPage::initLayout(GeneralPageView &layout)
         ->addTo(layout);
 
     SettingWidget::dropdown("Username paints", s.usernamePaintSource)
-        ->setTooltip("Whether names are drawn with their JilTV or 7TV Paint "
-                     "or with their BetterTTV username effect. Automatic takes "
-                     "what a user has, a JilTV paint first.")
+        ->setTooltip("Whether names are drawn with their JilTV, 7TV, or "
+                     "cyex.tv Paint or with their BetterTTV username effect. "
+                     "Automatic takes what a user has (JilTV, then 7TV, "
+                     "BetterTTV, cyex.tv). Selecting cyex.tv prioritizes "
+                     "cyex.tv paints while still falling back to the other "
+                     "providers.")
         ->addTo(layout);
     SettingWidget::checkbox("Show the paint's name when hovering a name",
                             s.showSevenTVPaintTooltip)

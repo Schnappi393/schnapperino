@@ -61,6 +61,7 @@ public:
     virtual QMarginsF overflowMargins(float scale) const;
     /// Whose paint this is, to tell the user: "7TV" unless said otherwise.
     virtual QString sourceName() const;
+    void setSourceName(QString name);
 
     /// With `centerVertically`, `padding` adds room on all sides of the
     /// text, so shadows and glows around it aren't cut off.
@@ -120,6 +121,9 @@ public:
 
     QString id;
     QString name;
+
+private:
+    QString sourceName_;
 
 protected:
     /// Draws what getNametagPixmap hands out (it keeps the result).

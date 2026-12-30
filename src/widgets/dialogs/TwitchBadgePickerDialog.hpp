@@ -79,8 +79,10 @@ private:
         Moltorino,
         Solrino,
         Satorino,
+        Moddex,
         Betterino,
         CyexTv,
+        CyexPaint,
         CyexDeck,
         TurtegBot,
         Thisge,
@@ -138,6 +140,18 @@ private:
         const std::optional<QJsonObject> &post,
         const std::function<void(const QJsonObject &)> &onData,
         const std::function<void(const QString &)> &onError);
+    void loadModdex(bool force = false);
+    void rebuildModdex();
+    void connectModdex();
+    void disconnectModdex();
+    void selectModdex(const QString &slug, const QString &name);
+    void setModdexAnimate(bool on);
+    void moddexServerAction(
+        const QString &actionId, const QString &argJson, bool isAnimateAction,
+        bool allowRediscover,
+        const std::function<void(const QJsonObject &result)> &onSuccess,
+        const std::function<void(const QString &error)> &onError);
+    void discoverModdexActionIds(const std::function<void(bool ok)> &onDone);
     void loadBetterino(bool force = false, bool preserveStatus = false);
     void rebuildBetterino();
     void applyBetterinoSelected(const QJsonObject &selectedObj);
@@ -171,6 +185,9 @@ private:
     void rebuildCyexTv();
     void selectCyexTv(const QString &badgeId, const QString &title,
                       const QJsonObject &rawBadge);
+    void rebuildCyexPaint();
+    void selectCyexPaint(const QString &paintId, const QString &name,
+                         const QJsonObject &rawPaint);
     void loadCyexDeck(bool force = false);
     void rebuildCyexDeck();
     void applyCyexDeckData(const QJsonObject &deckObj,
@@ -206,9 +223,10 @@ private:
         const std::function<void(const QJsonObject &data)> &onData,
         const std::function<void(const QString &error)> &onError);
     void wydiosRequestWithToken(
-        const QString &token, const QString &path,
-        const std::optional<QJsonObject> &patchBody,
-        const std::function<void(const QJsonObject &data)> &onData,
+        const QString &token, bool useCookie, bool allowAuthFallback,
+        const QString &path, const std::optional<QJsonObject> &patchBody,
+        const std::function<void(const QJsonObject &data, bool usedCookie)>
+            &onData,
         const std::function<void(const QString &error)> &onError);
     void connectWydios();
     void disconnectWydios();
@@ -343,8 +361,10 @@ private:
     QPushButton *moltorinoTabButton_{};
     QPushButton *solrinoTabButton_{};
     QPushButton *satorinoTabButton_{};
+    QPushButton *moddexTabButton_{};
     QPushButton *betterinoTabButton_{};
     QPushButton *cyexTvTabButton_{};
+    QPushButton *cyexPaintTabButton_{};
     QPushButton *cyexDeckTabButton_{};
     QPushButton *turtegBotTabButton_{};
     QPushButton *thisgeTabButton_{};
@@ -433,6 +453,23 @@ private:
     QStringList satorinoQueue_;
     int satorinoBadgeLimit_ = 1;
 
+    struct ModdexBadgeOption {
+        QString slug;
+        QString name;
+        bool design = false;
+        GqlBadge badge;
+    };
+    QString moddexCookie_;
+    bool moddexCookieRead_ = false;
+    bool moddexLoading_ = false;
+    bool moddexLoaded_ = false;
+    bool moddexPatron_ = false;
+    bool moddexAnimate_ = true;
+    QString moddexSelected_;
+    QString moddexSelectActionId_;
+    QString moddexAnimateActionId_;
+    QVector<ModdexBadgeOption> moddexBadges_;
+
     struct BetterinoTomoeOption {
         int level = 0;
         GqlBadge badge;
@@ -475,6 +512,12 @@ private:
         bool locked = false;
         QJsonObject rawBadge;
     };
+    struct CyexTvPaintOption {
+        QString id;
+        QString name;
+        bool locked = false;
+        QJsonObject rawPaint;
+    };
     struct CyexDeckBadgeOption {
         QString id;
         GqlBadge badge;
@@ -492,6 +535,8 @@ private:
     bool cyexTvLoaded_ = false;
     QVector<CyexTvBadgeOption> cyexTvBadges_;
     QString cyexTvSelected_;
+    QVector<CyexTvPaintOption> cyexTvPaints_;
+    QString cyexTvPaintSelected_;
     bool cyexDeckLoading_ = false;
     bool cyexDeckLoaded_ = false;
     bool cyexDeckAvailable_ = true;

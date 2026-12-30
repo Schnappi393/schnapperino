@@ -561,6 +561,8 @@ set(SOURCE_FILES
         providers/thisge/ThisgeBadges.hpp
         providers/twir/TwirBadges.cpp
         providers/twir/TwirBadges.hpp
+        providers/previews/PreviewsBadges.cpp
+        providers/previews/PreviewsBadges.hpp
         providers/turtegbot/TurtegBotBadges.cpp
         providers/turtegbot/TurtegBotBadges.hpp
         providers/uchat/UChatBadges.cpp

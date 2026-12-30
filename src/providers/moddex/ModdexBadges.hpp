@@ -13,6 +13,7 @@
 #include <QString>
 #include <QTimer>
 
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -35,6 +36,12 @@ public:
 
     std::optional<EmotePtr> getBadge(const QString &userID) const;
 
+    void setUserBadge(const QString &userID, const QString &slug,
+                      EmotePtr emote = {});
+
+    static EmotePtr makeBadgeFromSlug(const QString &slug, const QString &name,
+                                      bool animated);
+
     /// Loads the badge roster, replacing the ones loaded before.
     ///
     /// @param onDone called once the answer is there, with whether loading
@@ -52,9 +59,16 @@ private:
     void connectSocket();
     void disconnectSocket();
 
+    struct LocalOverride {
+        QString slug;
+        EmotePtr emote;
+        std::chrono::steady_clock::time_point expiresAt;
+    };
+
     mutable std::shared_mutex mutex_;
     std::unordered_map<QString, EmotePtr> catalog_;
     std::unordered_map<QString, EmotePtr> users_;
+    std::unordered_map<QString, LocalOverride> localOverrides_;
     QByteArray etag_;
     bool requestInFlight_ = false;
     bool initialized_ = false;

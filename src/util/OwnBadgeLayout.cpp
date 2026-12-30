@@ -169,6 +169,9 @@ constexpr std::array EXTRA_PROVIDERS{
     ExtraProvider{.kind = CustomBadgeKind::Twir,
                   .key = u"twr",
                   .name = u"Twir"},
+    ExtraProvider{.kind = CustomBadgeKind::Previews,
+                  .key = u"prv",
+                  .name = u"Previews"},
 };
 
 /// The key of a badge and what to call it. The key is empty for

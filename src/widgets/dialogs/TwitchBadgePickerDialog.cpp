@@ -19,6 +19,7 @@
 #include "messages/MessageBuilder.hpp"
 #include "providers/badgehq/BadgeHQBadges.hpp"
 #include "providers/betterino/BetterinoBadges.hpp"
+#include "providers/moddex/ModdexBadges.hpp"
 #include "providers/cyex/CyexDeckBadges.hpp"
 #include "providers/cyex/CyexTvBadges.hpp"
 #include "providers/turtegbot/TurtegBotBadges.hpp"
@@ -250,8 +251,20 @@ constexpr auto THISGE_AUTH_ME_URL = "https://api.thisge.app/auth/me";
 constexpr auto THISGE_ORIGIN = "https://thisge.app";
 constexpr auto THISGE_CREDENTIAL_PROVIDER = "thisge";
 constexpr auto WYDIOS_API_BASE = "https://api.wydios.de";
+constexpr auto WYDIOS_ORIGIN = "https://wydios.de";
 constexpr auto WYDIOS_DASHBOARD_URL = "https://wydios.de/dashboard";
 constexpr auto WYDIOS_CREDENTIAL_PROVIDER = "wydios";
+constexpr QStringView WYDIOS_COOKIE_PREFIX = u"cookie:";
+constexpr auto MODDEX_SITE_URL = "https://moddex.tv/support";
+constexpr auto MODDEX_RSC_URL = "https://moddex.tv/support?_rsc";
+constexpr auto MODDEX_SESSION_URL = "https://moddex.tv/api/auth/session";
+constexpr auto MODDEX_ORIGIN = "https://moddex.tv";
+constexpr auto MODDEX_CREDENTIAL_PROVIDER = "moddex";
+constexpr auto MODDEX_SESSION_COOKIE = "__Secure-authjs.session-token";
+constexpr auto MODDEX_SELECT_ACTION_DEFAULT =
+    "40a99e5274ab0af70de73d621b9dbee8a60a050f7d";
+constexpr auto MODDEX_ANIMATE_ACTION_DEFAULT =
+    "404c88cf7d4734ab71b5427d11badf05bde78b9a06";
 
 int scaledSeparatorHeight(float scale)
 {
@@ -846,9 +859,11 @@ public:
     /// `jiltv` for a JilTV paint, else a 7TV one.
     PaintTileButton(QString paintId, QString paintName, QString userName,
                     const QColor &userColor, QWidget *parent,
-                    bool jiltv = false)
+                    bool jiltv = false,
+                    std::shared_ptr<Paint> customPaint = {})
         : QPushButton(parent)
         , jiltv_(jiltv)
+        , customPaint_(std::move(customPaint))
         , paintId_(std::move(paintId))
         , paintName_(std::move(paintName))
         , userName_(std::move(userName))
@@ -951,6 +966,10 @@ protected:
 private:
     std::shared_ptr<Paint> paint() const
     {
+        if (this->customPaint_)
+        {
+            return this->customPaint_;
+        }
         if (this->paintId_.isEmpty())
         {
             return nullptr;
@@ -961,6 +980,7 @@ private:
     }
 
     bool jiltv_ = false;
+    std::shared_ptr<Paint> customPaint_;
     QString paintId_;
     QString paintName_;
     QString userName_;
@@ -2369,16 +2389,22 @@ TwitchBadgePickerDialog::TwitchBadgePickerDialog(TwitchChannel *channel,
     tabRows->insertLayout(1, jiltvTabRow);
     auto *customTabRow = new QHBoxLayout();
     customTabRow->setSpacing(tabSpacing);
+    this->moddexTabButton_ = makeTab(customTabRow, "Moddex", View::Moddex);
     this->betterinoTabButton_ =
         makeTab(customTabRow, "Betterino", View::Betterino);
     this->cyexTvTabButton_ = makeTab(customTabRow, "Cyex TV", View::CyexTv);
-    this->cyexDeckTabButton_ =
-        makeTab(customTabRow, "Cyex Deck", View::CyexDeck);
-    this->turtegBotTabButton_ =
-        makeTab(customTabRow, "TurtegBot", View::TurtegBot);
-    this->thisgeTabButton_ = makeTab(customTabRow, "Thisge", View::Thisge);
-    this->wydiosTabButton_ = makeTab(customTabRow, "Wydios", View::Wydios);
+    this->cyexPaintTabButton_ =
+        makeTab(customTabRow, "Cyex Paint", View::CyexPaint);
     tabRows->addLayout(customTabRow);
+    auto *customTabRow2 = new QHBoxLayout();
+    customTabRow2->setSpacing(tabSpacing);
+    this->cyexDeckTabButton_ =
+        makeTab(customTabRow2, "Cyex Deck", View::CyexDeck);
+    this->turtegBotTabButton_ =
+        makeTab(customTabRow2, "TurtegBot", View::TurtegBot);
+    this->thisgeTabButton_ = makeTab(customTabRow2, "Thisge", View::Thisge);
+    this->wydiosTabButton_ = makeTab(customTabRow2, "Wydios", View::Wydios);
+    tabRows->addLayout(customTabRow2);
     this->sevenTvBadgeTabButton_ =
         makeTab(extraTabRow, "7TV Badge", View::SevenTvBadges);
     extraTabRow->addWidget(this->colorTabButton_, 1);
@@ -2945,8 +2971,10 @@ void TwitchBadgePickerDialog::rebuildContent()
         this->view_ != View::Bttv && this->view_ != View::BttvEffects &&
         this->view_ != View::Moltorino && this->view_ != View::Solrino &&
         this->view_ != View::Satorino &&
+        this->view_ != View::Moddex &&
         this->view_ != View::Betterino &&
         this->view_ != View::CyexTv &&
+        this->view_ != View::CyexPaint &&
         this->view_ != View::CyexDeck &&
         this->view_ != View::TurtegBot &&
         this->view_ != View::Thisge &&
@@ -2988,6 +3016,10 @@ void TwitchBadgePickerDialog::rebuildContent()
     {
         this->rebuildSatorino();
     }
+    else if (this->view_ == View::Moddex)
+    {
+        this->rebuildModdex();
+    }
     else if (this->view_ == View::Betterino)
     {
         this->rebuildBetterino();
@@ -2995,6 +3027,10 @@ void TwitchBadgePickerDialog::rebuildContent()
     else if (this->view_ == View::CyexTv)
     {
         this->rebuildCyexTv();
+    }
+    else if (this->view_ == View::CyexPaint)
+    {
+        this->rebuildCyexPaint();
     }
     else if (this->view_ == View::CyexDeck)
     {
@@ -3553,8 +3589,10 @@ void TwitchBadgePickerDialog::switchView(View view)
     this->moltorinoTabButton_->setChecked(view == View::Moltorino);
     this->solrinoTabButton_->setChecked(view == View::Solrino);
     this->satorinoTabButton_->setChecked(view == View::Satorino);
+    this->moddexTabButton_->setChecked(view == View::Moddex);
     this->betterinoTabButton_->setChecked(view == View::Betterino);
     this->cyexTvTabButton_->setChecked(view == View::CyexTv);
+    this->cyexPaintTabButton_->setChecked(view == View::CyexPaint);
     this->cyexDeckTabButton_->setChecked(view == View::CyexDeck);
     this->turtegBotTabButton_->setChecked(view == View::TurtegBot);
     this->thisgeTabButton_->setChecked(view == View::Thisge);
@@ -3589,11 +3627,15 @@ void TwitchBadgePickerDialog::switchView(View view)
     {
         this->loadSatorino(false);
     }
+    else if (view == View::Moddex)
+    {
+        this->loadModdex(false);
+    }
     else if (view == View::Betterino)
     {
         this->loadBetterino(false);
     }
-    else if (view == View::CyexTv)
+    else if (view == View::CyexTv || view == View::CyexPaint)
     {
         this->loadCyexTv(false);
     }
@@ -7129,6 +7171,1065 @@ void TwitchBadgePickerDialog::fetchBetterinoPublicUser(
         .execute();
 }
 
+namespace {
+
+QString sanitizeCookieValue(const QString &raw, const QString &cookieName)
+{
+    auto val = raw.trimmed();
+    const auto prefix = cookieName + u'=';
+    if (val.startsWith(prefix, Qt::CaseInsensitive))
+    {
+        val = val.mid(prefix.size()).trimmed();
+    }
+    const auto semi = val.indexOf(u';');
+    if (semi >= 0)
+    {
+        val = val.left(semi).trimmed();
+    }
+    if (val.size() >= 2 &&
+        ((val.front() == u'"' && val.back() == u'"') ||
+         (val.front() == u'\'' && val.back() == u'\'')))
+    {
+        val = val.mid(1, val.size() - 2).trimmed();
+    }
+    return val;
+}
+
+GqlBadge makeSimpleGqlBadge(const QString &id, const QString &title,
+                            const QString &img1, const QString &img2 = {},
+                            const QString &img4 = {})
+{
+    const auto resolved2 = img2.isEmpty() ? img1 : img2;
+    const auto resolved4 = img4.isEmpty() ? resolved2 : img4;
+    return GqlBadge{
+        .id = id,
+        .setID = id,
+        .title = title,
+        .image1x = img1,
+        .image2x = resolved2,
+        .image4x = resolved4,
+    };
+}
+
+QString parseModdexCookie(const QString &raw)
+{
+    auto value = raw.trimmed();
+    if (value.isEmpty() || value.contains(u'\n') || value.contains(u'\r'))
+    {
+        return {};
+    }
+    auto stripMatchingQuotes = [](QString &s) {
+        while (s.size() >= 2 &&
+               ((s.front() == u'"' && s.back() == u'"') ||
+                (s.front() == u'\'' && s.back() == u'\'')))
+        {
+            s = s.mid(1, s.size() - 2).trimmed();
+        }
+    };
+    stripMatchingQuotes(value);
+    if (value.startsWith(QStringLiteral("Cookie:"), Qt::CaseInsensitive))
+    {
+        value = value.mid(7).trimmed();
+    }
+    const auto cookieName = QString::fromLatin1(MODDEX_SESSION_COOKIE);
+    const auto idx = value.indexOf(cookieName + u'=', 0, Qt::CaseInsensitive);
+    if (idx >= 0)
+    {
+        return sanitizeCookieValue(value.mid(idx), cookieName);
+    }
+    stripMatchingQuotes(value);
+    return value;
+}
+
+QString extractJsonObjectAt(const QString &text, qsizetype startBrace)
+{
+    if (startBrace < 0 || startBrace >= text.size() || text[startBrace] != u'{')
+    {
+        return {};
+    }
+    int depth = 0;
+    bool inString = false;
+    bool escaped = false;
+    for (qsizetype i = startBrace; i < text.size(); ++i)
+    {
+        const QChar c = text[i];
+        if (inString)
+        {
+            if (escaped)
+            {
+                escaped = false;
+            }
+            else if (c == u'\\')
+            {
+                escaped = true;
+            }
+            else if (c == u'"')
+            {
+                inString = false;
+            }
+            continue;
+        }
+        if (c == u'"')
+        {
+            inString = true;
+        }
+        else if (c == u'{')
+        {
+            ++depth;
+        }
+        else if (c == u'}')
+        {
+            --depth;
+            if (depth == 0)
+            {
+                return text.mid(startBrace, i - startBrace + 1);
+            }
+        }
+    }
+    return {};
+}
+
+QString findModdexActionId(const QString &js, const QString &actionName)
+{
+    const auto marker = QStringLiteral("\"%1\"").arg(actionName);
+    qsizetype pos = js.indexOf(marker);
+    while (pos >= 0)
+    {
+        const auto refPos =
+            js.lastIndexOf(QStringLiteral("createServerReference"), pos);
+        if (refPos >= 0 && pos - refPos < 250)
+        {
+            const auto firstQuote = js.indexOf(u'"', refPos);
+            if (firstQuote > refPos && firstQuote < pos)
+            {
+                const auto secondQuote = js.indexOf(u'"', firstQuote + 1);
+                if (secondQuote > firstQuote && secondQuote < pos)
+                {
+                    const auto candidate =
+                        js.mid(firstQuote + 1, secondQuote - firstQuote - 1);
+                    if (candidate.size() >= 40)
+                    {
+                        bool hexOk = true;
+                        for (const QChar ch : candidate)
+                        {
+                            const bool isHex =
+                                (ch >= u'0' && ch <= u'9') ||
+                                (ch >= u'a' && ch <= u'f') ||
+                                (ch >= u'A' && ch <= u'F');
+                            if (!isHex)
+                            {
+                                hexOk = false;
+                                break;
+                            }
+                        }
+                        if (hexOk)
+                        {
+                            return candidate;
+                        }
+                    }
+                }
+            }
+        }
+        pos = js.indexOf(marker, pos + marker.size());
+    }
+    return {};
+}
+
+QString moddexBadgeImageUrl(const QString &slug, bool animated, int scale)
+{
+    const auto folder = animated ? slug + QStringLiteral("-animated") : slug;
+    return QStringLiteral("https://moddex.tv/badges/%1/%2x.webp")
+        .arg(folder)
+        .arg(scale);
+}
+
+}  // namespace
+
+void TwitchBadgePickerDialog::connectModdex()
+{
+    const auto account = getApp()->getAccounts()->twitch.getCurrent();
+    if (!account || account->isAnon())
+    {
+        this->setStatus(QStringLiteral("Log in with Twitch to connect Moddex."),
+                        true);
+        this->rebuildContent();
+        return;
+    }
+
+    const QPointer<TwitchBadgePickerDialog> self = this;
+    const auto pasted = this->askForToken(
+        QStringLiteral("Moddex"), {}, QString::fromLatin1(MODDEX_SITE_URL),
+        QStringLiteral(
+            "1. Click \"Open Moddex\" (opens moddex.tv/support) and sign in "
+            "with Twitch.\n"
+            "2. Press F12 -> Storage / Application -> Cookies -> "
+            "https://moddex.tv.\n"
+            "3. Copy the value of \"__Secure-authjs.session-token\" and paste "
+            "it below.\n\n"
+            "It stays on this device."),
+        QStringLiteral("Value of __Secure-authjs.session-token"));
+    if (!self || !pasted)
+    {
+        return;
+    }
+
+    const auto cookie = parseModdexCookie(*pasted);
+    if (cookie.isEmpty())
+    {
+        this->setStatus(
+            QStringLiteral("Paste a valid Moddex session cookie."), true);
+        this->rebuildContent();
+        return;
+    }
+
+    const auto userId = account->getUserId();
+    this->moddexLoading_ = true;
+    this->setStatus(QStringLiteral("Verifying Moddex login..."));
+    this->rebuildContent();
+
+    NetworkRequest(QUrl(QString::fromLatin1(MODDEX_SESSION_URL)),
+                   NetworkRequestType::Get)
+        .header("Cookie",
+                QByteArray(MODDEX_SESSION_COOKIE) + "=" + cookie.toUtf8())
+        .header("Accept", "application/json")
+        .attribute(QNetworkRequest::CookieLoadControlAttribute,
+                   QNetworkRequest::Manual)
+        .attribute(QNetworkRequest::CookieSaveControlAttribute,
+                   QNetworkRequest::Manual)
+        .timeout(15000)
+        .onSuccess([self, userId, cookie](const NetworkResult &result) {
+            if (!self)
+            {
+                return;
+            }
+            const auto root = result.parseJson();
+            if (!root.value(QStringLiteral("user")).isObject())
+            {
+                self->moddexLoading_ = false;
+                if (self->view_ == View::Moddex)
+                {
+                    self->setStatus(
+                        QStringLiteral(
+                            "Could not connect Moddex: Invalid or expired "
+                            "__Secure-authjs.session-token cookie."),
+                        true);
+                    self->rebuildContent();
+                }
+                return;
+            }
+            self->moddexLoading_ = false;
+            self->moddexCookie_ = cookie;
+            self->moddexCookieRead_ = true;
+            self->moddexLoaded_ = false;
+            Credentials::instance().set(
+                QString::fromLatin1(MODDEX_CREDENTIAL_PROVIDER), userId,
+                cookie);
+            if (self->view_ == View::Moddex)
+            {
+                self->setStatus({});
+            }
+            self->loadModdex(true);
+        })
+        .onError([self](const NetworkResult &result) {
+            if (!self)
+            {
+                return;
+            }
+            self->moddexLoading_ = false;
+            if (self->view_ == View::Moddex)
+            {
+                self->setStatus(QStringLiteral("Could not connect Moddex: %1")
+                                    .arg(result.formatError()),
+                                true);
+                self->rebuildContent();
+            }
+        })
+        .execute();
+}
+
+void TwitchBadgePickerDialog::disconnectModdex()
+{
+    const auto account = getApp()->getAccounts()->twitch.getCurrent();
+    if (account && !account->isAnon())
+    {
+        Credentials::instance().erase(
+            QString::fromLatin1(MODDEX_CREDENTIAL_PROVIDER),
+            account->getUserId());
+    }
+    this->moddexCookie_.clear();
+    this->moddexLoaded_ = false;
+    this->moddexBadges_.clear();
+    this->moddexSelected_.clear();
+    this->moddexPatron_ = false;
+    this->moddexAnimate_ = true;
+    this->setStatus({});
+    this->rebuildContent();
+}
+
+void TwitchBadgePickerDialog::loadModdex(bool force)
+{
+    if (this->moddexLoading_ || (this->moddexLoaded_ && !force))
+    {
+        return;
+    }
+
+    const auto account = getApp()->getAccounts()->twitch.getCurrent();
+    if (!account || account->isAnon())
+    {
+        this->setStatus(QStringLiteral("Log in with Twitch to connect Moddex."),
+                        true);
+        this->rebuildContent();
+        return;
+    }
+
+    if (!this->moddexCookieRead_)
+    {
+        this->moddexLoading_ = true;
+        this->setStatus(QStringLiteral("Loading Moddex..."));
+        this->rebuildContent();
+        const QPointer<TwitchBadgePickerDialog> self = this;
+        Credentials::instance().get(
+            QString::fromLatin1(MODDEX_CREDENTIAL_PROVIDER),
+            account->getUserId(), this, [self](const QString &cookie) {
+                if (!self)
+                {
+                    return;
+                }
+                self->moddexCookieRead_ = true;
+                self->moddexCookie_ = cookie;
+                self->moddexLoading_ = false;
+                if (self->view_ == View::Moddex)
+                {
+                    self->setStatus({});
+                }
+                self->loadModdex(true);
+            });
+        return;
+    }
+
+    if (this->moddexCookie_.isEmpty())
+    {
+        this->rebuildContent();
+        return;
+    }
+
+    const auto userId = account->getUserId();
+    this->moddexLoading_ = true;
+    this->setStatus(QStringLiteral("Loading Moddex badges..."));
+    this->rebuildContent();
+
+    const QPointer<TwitchBadgePickerDialog> self = this;
+    NetworkRequest(QUrl(QString::fromLatin1(MODDEX_RSC_URL)),
+                   NetworkRequestType::Get)
+        .header("RSC", "1")
+        .header("Cookie", QByteArray(MODDEX_SESSION_COOKIE) + "=" +
+                              this->moddexCookie_.toUtf8())
+        .header("Accept", "*/*")
+        .attribute(QNetworkRequest::CookieLoadControlAttribute,
+                   QNetworkRequest::Manual)
+        .attribute(QNetworkRequest::CookieSaveControlAttribute,
+                   QNetworkRequest::Manual)
+        .followRedirects(true)
+        .timeout(15000)
+        .onSuccess([self, userId](const NetworkResult &result) {
+            if (!self)
+            {
+                return;
+            }
+            const auto body = QString::fromUtf8(result.getData());
+            const auto markerPos =
+                body.indexOf(QStringLiteral("\"view\":\"support\""));
+            QJsonObject propsObj;
+            if (markerPos >= 0)
+            {
+                const auto braceStart = body.lastIndexOf(u'{', markerPos);
+                const auto jsonStr = extractJsonObjectAt(body, braceStart);
+                const auto doc = QJsonDocument::fromJson(jsonStr.toUtf8());
+                if (doc.isObject())
+                {
+                    propsObj = doc.object();
+                }
+            }
+            if (propsObj.isEmpty())
+            {
+                self->moddexLoading_ = false;
+                self->moddexLoaded_ = false;
+                if (self->view_ == View::Moddex)
+                {
+                    self->setStatus(
+                        QStringLiteral("Could not load Moddex badges: "
+                                       "Unexpected response from moddex.tv."),
+                        true);
+                    self->rebuildContent();
+                }
+                return;
+            }
+
+            const auto meVal = propsObj.value(QStringLiteral("me"));
+            if (!meVal.isObject())
+            {
+                self->moddexLoading_ = false;
+                self->moddexLoaded_ = false;
+                if (self->view_ == View::Moddex)
+                {
+                    self->setStatus(
+                        QStringLiteral("Could not load Moddex badges: Your "
+                                       "Moddex login expired. Connect it "
+                                       "again."),
+                        true);
+                    self->rebuildContent();
+                }
+                return;
+            }
+
+            const auto me = meVal.toObject();
+            const auto patronVia =
+                me.value(QStringLiteral("patronVia")).toString();
+            const auto patronUntil =
+                me.value(QStringLiteral("patronUntil")).toString();
+            bool isPatron = patronVia == QStringLiteral("admin");
+            if (!isPatron && !patronUntil.isEmpty())
+            {
+                const auto dt =
+                    QDateTime::fromString(patronUntil, Qt::ISODateWithMs);
+                if (dt.isValid() && dt > QDateTime::currentDateTimeUtc())
+                {
+                    isPatron = true;
+                }
+                else
+                {
+                    const auto dt2 =
+                        QDateTime::fromString(patronUntil, Qt::ISODate);
+                    isPatron =
+                        dt2.isValid() && dt2 > QDateTime::currentDateTimeUtc();
+                }
+            }
+
+            self->moddexPatron_ = isPatron;
+            self->moddexAnimate_ =
+                me.value(QStringLiteral("animate")).toBool(true);
+            self->moddexSelected_ =
+                me.value(QStringLiteral("selected")).toString().trimmed();
+            self->moddexBadges_.clear();
+
+            const bool anim = self->moddexPatron_ && self->moddexAnimate_;
+            QString selectedName;
+            for (const auto &val :
+                 me.value(QStringLiteral("wearable")).toArray())
+            {
+                if (!val.isObject())
+                {
+                    continue;
+                }
+                const auto obj = val.toObject();
+                const auto slug =
+                    obj.value(QStringLiteral("slug")).toString().trimmed();
+                if (slug.isEmpty())
+                {
+                    continue;
+                }
+                auto name = obj.value(QStringLiteral("name")).toString().trimmed();
+                if (name.isEmpty())
+                {
+                    name = slug;
+                }
+                if (slug == self->moddexSelected_)
+                {
+                    selectedName = name;
+                }
+                const bool design =
+                    obj.value(QStringLiteral("design")).toBool(false);
+                self->moddexBadges_.push_back({
+                    .slug = slug,
+                    .name = name,
+                    .design = design,
+                    .badge = makeSimpleGqlBadge(
+                        slug, name, moddexBadgeImageUrl(slug, anim, 1),
+                        moddexBadgeImageUrl(slug, anim, 2),
+                        moddexBadgeImageUrl(slug, anim, 4)),
+                });
+            }
+
+            if (auto *provider = getApp()->getModdexBadges())
+            {
+                provider->setUserBadge(
+                    userId, self->moddexSelected_,
+                    self->moddexSelected_.isEmpty()
+                        ? nullptr
+                        : ModdexBadges::makeBadgeFromSlug(
+                              self->moddexSelected_, selectedName, anim));
+            }
+
+            self->moddexLoading_ = false;
+            self->moddexLoaded_ = true;
+            if (self->view_ == View::Moddex)
+            {
+                self->setStatus({});
+                self->rebuildContent();
+                self->updatePreview();
+            }
+        })
+        .onError([self](const NetworkResult &result) {
+            if (!self)
+            {
+                return;
+            }
+            self->moddexLoading_ = false;
+            self->moddexLoaded_ = false;
+            if (self->view_ == View::Moddex)
+            {
+                self->setStatus(QStringLiteral("Could not load Moddex badges: %1")
+                                    .arg(result.formatError()),
+                                true);
+                self->rebuildContent();
+            }
+        })
+        .execute();
+}
+
+void TwitchBadgePickerDialog::discoverModdexActionIds(
+    const std::function<void(bool ok)> &onDone)
+{
+    const QPointer<TwitchBadgePickerDialog> self = this;
+    NetworkRequest(QUrl(QString::fromLatin1(MODDEX_SITE_URL)),
+                   NetworkRequestType::Get)
+        .header("Accept", "text/html")
+        .followRedirects(true)
+        .timeout(15000)
+        .onSuccess([self, onDone](const NetworkResult &result) {
+            if (!self)
+            {
+                return;
+            }
+            const auto html = QString::fromUtf8(result.getData());
+            QStringList chunkUrls;
+            const auto prefix = QStringLiteral("/_next/static/chunks/");
+            qsizetype pos = html.indexOf(prefix);
+            while (pos >= 0)
+            {
+                qsizetype end = pos;
+                while (end < html.size() && html[end] != u'"' &&
+                       html[end] != u'\'' && html[end] != u'\\' &&
+                       !html[end].isSpace())
+                {
+                    ++end;
+                }
+                const auto rel = html.mid(pos, end - pos);
+                if (rel.contains(QStringLiteral(".js")) &&
+                    !chunkUrls.contains(rel))
+                {
+                    chunkUrls.append(rel);
+                }
+                pos = html.indexOf(prefix, end);
+            }
+            if (chunkUrls.isEmpty())
+            {
+                onDone(false);
+                return;
+            }
+            auto remaining = std::make_shared<int>(chunkUrls.size());
+            auto finished = std::make_shared<bool>(false);
+            for (const auto &rel : std::as_const(chunkUrls))
+            {
+                NetworkRequest(QUrl(QString::fromLatin1(MODDEX_ORIGIN) + rel),
+                               NetworkRequestType::Get)
+                    .timeout(10000)
+                    .onSuccess([self, remaining, finished,
+                                onDone](const NetworkResult &chunkRes) {
+                        if (!self || *finished)
+                        {
+                            return;
+                        }
+                        const auto js = QString::fromUtf8(chunkRes.getData());
+                        const auto sel = findModdexActionId(
+                            js, QStringLiteral("setSelectedUserChatBadge"));
+                        if (!sel.isEmpty())
+                        {
+                            self->moddexSelectActionId_ = sel;
+                        }
+                        const auto anim = findModdexActionId(
+                            js, QStringLiteral("setChatBadgeAnimate"));
+                        if (!anim.isEmpty())
+                        {
+                            self->moddexAnimateActionId_ = anim;
+                        }
+                        if (!self->moddexSelectActionId_.isEmpty() &&
+                            !self->moddexAnimateActionId_.isEmpty())
+                        {
+                            *finished = true;
+                            onDone(true);
+                            return;
+                        }
+                        if (--(*remaining) == 0 && !*finished)
+                        {
+                            *finished = true;
+                            onDone(!self->moddexSelectActionId_.isEmpty());
+                        }
+                    })
+                    .onError([remaining, finished, onDone](const NetworkResult &) {
+                        if (!*finished && --(*remaining) == 0)
+                        {
+                            *finished = true;
+                            onDone(false);
+                        }
+                    })
+                    .execute();
+            }
+        })
+        .onError([onDone](const NetworkResult &) {
+            onDone(false);
+        })
+        .execute();
+}
+
+void TwitchBadgePickerDialog::moddexServerAction(
+    const QString &actionId, const QString &argJson, bool isAnimateAction,
+    bool allowRediscover,
+    const std::function<void(const QJsonObject &result)> &onSuccess,
+    const std::function<void(const QString &error)> &onError)
+{
+    const QPointer<TwitchBadgePickerDialog> self = this;
+    const auto parseActionReply =
+        [](const QByteArray &raw) -> std::optional<QJsonObject> {
+        const auto lines = QString::fromUtf8(raw).split(u'\n');
+        for (const auto &line : lines)
+        {
+            if (line.startsWith(QStringLiteral("1:")))
+            {
+                const auto doc = QJsonDocument::fromJson(line.mid(2).toUtf8());
+                if (doc.isObject())
+                {
+                    return doc.object();
+                }
+            }
+        }
+        return std::nullopt;
+    };
+
+    NetworkRequest(QUrl(QString::fromLatin1(MODDEX_SITE_URL)),
+                   NetworkRequestType::Post)
+        .payload(argJson.toUtf8())
+        .header(QNetworkRequest::ContentTypeHeader,
+                "text/plain;charset=UTF-8")
+        .header("Accept", "text/x-component")
+        .header("Next-Action", actionId.toUtf8())
+        .header("Origin", MODDEX_ORIGIN)
+        .header("Cookie", QByteArray(MODDEX_SESSION_COOKIE) + "=" +
+                              this->moddexCookie_.toUtf8())
+        .attribute(QNetworkRequest::CookieLoadControlAttribute,
+                   QNetworkRequest::Manual)
+        .attribute(QNetworkRequest::CookieSaveControlAttribute,
+                   QNetworkRequest::Manual)
+        .timeout(15000)
+        .onSuccess([self, argJson, isAnimateAction, allowRediscover,
+                    parseActionReply, onSuccess,
+                    onError](const NetworkResult &result) {
+            if (!self)
+            {
+                return;
+            }
+            const auto parsed = parseActionReply(result.getData());
+            if (!parsed)
+            {
+                if (allowRediscover)
+                {
+                    self->discoverModdexActionIds(
+                        [self, argJson, isAnimateAction, onSuccess,
+                         onError](bool ok) {
+                            if (!self)
+                            {
+                                return;
+                            }
+                            if (!ok)
+                            {
+                                onError(QStringLiteral(
+                                    "Moddex updated its site. Try again later."));
+                                return;
+                            }
+                            const auto nextId = isAnimateAction
+                                                    ? self->moddexAnimateActionId_
+                                                    : self->moddexSelectActionId_;
+                            self->moddexServerAction(nextId, argJson,
+                                                     isAnimateAction, false,
+                                                     onSuccess, onError);
+                        });
+                    return;
+                }
+                onError(QStringLiteral("Unexpected response from Moddex."));
+                return;
+            }
+            if (!parsed->value(QStringLiteral("ok")).toBool())
+            {
+                const auto err = parsed->value(QStringLiteral("error"))
+                                     .toString()
+                                     .trimmed();
+                onError(err.isEmpty() ? QStringLiteral("Moddex rejected change.")
+                                      : err);
+                return;
+            }
+            onSuccess(*parsed);
+        })
+        .onError([self, argJson, isAnimateAction, allowRediscover, onSuccess,
+                  onError](const NetworkResult &result) {
+            if (!self)
+            {
+                return;
+            }
+            if (allowRediscover &&
+                (result.status() == 404 || result.status() == 500))
+            {
+                self->discoverModdexActionIds(
+                    [self, argJson, isAnimateAction, onSuccess,
+                     onError](bool ok) {
+                        if (!self)
+                        {
+                            return;
+                        }
+                        if (!ok)
+                        {
+                            onError(QStringLiteral(
+                                "Moddex updated its site. Try again later."));
+                            return;
+                        }
+                        const auto nextId = isAnimateAction
+                                                ? self->moddexAnimateActionId_
+                                                : self->moddexSelectActionId_;
+                        self->moddexServerAction(nextId, argJson,
+                                                 isAnimateAction, false,
+                                                 onSuccess, onError);
+                    });
+                return;
+            }
+            onError(result.formatError());
+        })
+        .execute();
+}
+
+void TwitchBadgePickerDialog::rebuildModdex()
+{
+    const bool connected = !this->moddexCookie_.isEmpty();
+
+    auto *headerRow = new QWidget(this->contentWidget_);
+    auto *header = new QHBoxLayout(headerRow);
+    header->setContentsMargins(0, 0, 0, 0);
+    auto *texts = new QVBoxLayout();
+    texts->setSpacing(0);
+    auto *title = new QLabel(QStringLiteral("Moddex badges"),
+                             this->contentWidget_);
+    title->setObjectName("TwitchBadgePickerSectionLabel");
+    texts->addWidget(title);
+    auto *hint = new QLabel(
+        connected ? QStringLiteral("Click a badge to wear it in chat.")
+                  : QStringLiteral("Connect Moddex to choose your badge."),
+        this->contentWidget_);
+    hint->setWordWrap(true);
+    texts->addWidget(hint);
+    header->addLayout(texts, 1);
+
+    auto *connectButton =
+        new QPushButton(connected ? "Disconnect" : "Connect", headerRow);
+    connectButton->setCursor(Qt::PointingHandCursor);
+    connectButton->setEnabled(!this->moddexLoading_ && !this->actionInFlight_);
+    QObject::connect(connectButton, &QPushButton::clicked, this,
+                     [this, connected] {
+                         QTimer::singleShot(0, this, [this, connected] {
+                             if (connected)
+                             {
+                                 this->disconnectModdex();
+                             }
+                             else
+                             {
+                                 this->connectModdex();
+                             }
+                         });
+                     });
+    header->addWidget(connectButton, 0, Qt::AlignTop);
+    this->contentLayout_->addWidget(headerRow);
+
+    if (!connected || this->moddexLoading_ || !this->moddexLoaded_)
+    {
+        return;
+    }
+
+    if (this->moddexPatron_)
+    {
+        auto *animToggle = new BadgePickerToggleSwitch(this->contentWidget_);
+        animToggle->setChecked(this->moddexAnimate_);
+        animToggle->setEnabled(!this->actionInFlight_);
+        animToggle->updateMetrics(this->scale());
+        QObject::connect(animToggle, &QPushButton::clicked, this,
+                         [this](bool checked) {
+                             this->setModdexAnimate(checked);
+                         });
+        this->contentLayout_->addWidget(
+            makeSettingRow(QStringLiteral("Animated in chat"), animToggle,
+                           this->contentWidget_, this->scale()));
+    }
+
+    if (this->moddexBadges_.isEmpty())
+    {
+        this->contentLayout_->addWidget(makeEmptyListLabel(
+            QStringLiteral("You don't have any Moddex badges yet."),
+            this->contentWidget_));
+        return;
+    }
+
+    const auto needle = this->searchQuery_.trimmed();
+    const int gridColumns = this->badgeGridColumns();
+    auto *gridWidget = new QWidget(this->contentWidget_);
+    auto *grid = new QGridLayout(gridWidget);
+    grid->setContentsMargins(0, 0, 0, 0);
+    grid->setSpacing(BADGE_GRID_SPACING);
+
+    int row = 0;
+    int col = 0;
+    const auto next = [&] {
+        if (++col >= gridColumns)
+        {
+            col = 0;
+            ++row;
+        }
+    };
+
+    if (needle.isEmpty())
+    {
+        auto *noBadgeTile = new NoBadgeTileButton(gridWidget);
+        noBadgeTile->setToolTip(QStringLiteral("No Moddex badge"));
+        noBadgeTile->setEnabled(!this->actionInFlight_);
+        noBadgeTile->setSelected(this->moddexSelected_.isEmpty());
+        QObject::connect(noBadgeTile, &QPushButton::clicked, this, [this] {
+            this->selectModdex({}, QStringLiteral("none"));
+        });
+        grid->addWidget(noBadgeTile, row, col);
+        next();
+    }
+
+    int shown = 0;
+    for (const auto &opt : std::as_const(this->moddexBadges_))
+    {
+        if (!badgeMatchesSearch(opt.badge, needle))
+        {
+            continue;
+        }
+        auto *tile = new BadgeTileButton(opt.badge, gridWidget);
+        tile->setSelected(this->moddexSelected_ == opt.slug);
+        tile->setEnabled(!this->actionInFlight_);
+        QObject::connect(tile, &QPushButton::clicked, this, [this, opt] {
+            this->selectModdex(opt.slug, opt.name);
+        });
+        grid->addWidget(tile, row, col);
+        ++shown;
+        next();
+    }
+
+    if (shown == 0 && !needle.isEmpty())
+    {
+        gridWidget->deleteLater();
+        this->contentLayout_->addWidget(makeEmptyListLabel(
+            QStringLiteral("No matching badges."), this->contentWidget_));
+        return;
+    }
+
+    this->contentLayout_->addWidget(gridWidget);
+}
+
+void TwitchBadgePickerDialog::selectModdex(const QString &slug,
+                                           const QString &name)
+{
+    if (this->actionInFlight_)
+    {
+        return;
+    }
+    const auto account = getApp()->getAccounts()->twitch.getCurrent();
+    if (!account || account->isAnon())
+    {
+        return;
+    }
+
+    const auto userId = account->getUserId();
+    const auto prev = this->moddexSelected_;
+    const bool anim = this->moddexPatron_ && this->moddexAnimate_;
+    QString prevName;
+    for (const auto &opt : std::as_const(this->moddexBadges_))
+    {
+        if (opt.slug == prev)
+        {
+            prevName = opt.name;
+            break;
+        }
+    }
+
+    this->moddexSelected_ = slug;
+    if (auto *provider = getApp()->getModdexBadges())
+    {
+        provider->setUserBadge(
+            userId, slug,
+            slug.isEmpty() ? nullptr
+                           : ModdexBadges::makeBadgeFromSlug(slug, name, anim));
+    }
+    this->actionInFlight_ = true;
+    this->setStatus(QStringLiteral("Updating Moddex badge..."));
+    this->rebuildContent();
+    this->updatePreview();
+
+    const QPointer<TwitchBadgePickerDialog> self = this;
+    const auto actionId =
+        this->moddexSelectActionId_.isEmpty()
+            ? QString::fromLatin1(MODDEX_SELECT_ACTION_DEFAULT)
+            : this->moddexSelectActionId_;
+    const auto argJson = QString::fromUtf8(
+        QJsonDocument(QJsonArray{slug.isEmpty() ? QStringLiteral("none") : slug})
+            .toJson(QJsonDocument::Compact));
+
+    this->moddexServerAction(
+        actionId, argJson, false, true,
+        [self, slug, name](const QJsonObject &) {
+            if (!self)
+            {
+                return;
+            }
+            self->actionInFlight_ = false;
+            self->setStatus({});
+            if (self->channel_ != nullptr)
+            {
+                self->channel_->addSystemMessage(
+                    slug.isEmpty()
+                        ? QStringLiteral("Moddex badge hidden.")
+                        : QStringLiteral("Moddex badge set to: %1").arg(name));
+            }
+            self->rebuildContent();
+            self->updatePreview();
+        },
+        [self, userId, prev, prevName, anim](const QString &error) {
+            if (!self)
+            {
+                return;
+            }
+            self->actionInFlight_ = false;
+            self->moddexSelected_ = prev;
+            if (auto *provider = getApp()->getModdexBadges())
+            {
+                provider->setUserBadge(
+                    userId, prev,
+                    prev.isEmpty()
+                        ? nullptr
+                        : ModdexBadges::makeBadgeFromSlug(prev, prevName, anim));
+            }
+            self->setStatus(
+                QStringLiteral("Could not change Moddex badge: %1").arg(error),
+                true);
+            self->rebuildContent();
+            self->updatePreview();
+        });
+}
+
+void TwitchBadgePickerDialog::setModdexAnimate(bool on)
+{
+    if (this->actionInFlight_ || !this->moddexPatron_)
+    {
+        return;
+    }
+    const auto account = getApp()->getAccounts()->twitch.getCurrent();
+    if (!account || account->isAnon())
+    {
+        return;
+    }
+
+    const auto userId = account->getUserId();
+    const bool prev = this->moddexAnimate_;
+    this->moddexAnimate_ = on;
+    for (auto &opt : this->moddexBadges_)
+    {
+        opt.badge = makeSimpleGqlBadge(
+            opt.slug, opt.name, moddexBadgeImageUrl(opt.slug, on, 1),
+            moddexBadgeImageUrl(opt.slug, on, 2),
+            moddexBadgeImageUrl(opt.slug, on, 4));
+    }
+    if (!this->moddexSelected_.isEmpty())
+    {
+        QString selectedName;
+        for (const auto &opt : std::as_const(this->moddexBadges_))
+        {
+            if (opt.slug == this->moddexSelected_)
+            {
+                selectedName = opt.name;
+                break;
+            }
+        }
+        if (auto *provider = getApp()->getModdexBadges())
+        {
+            provider->setUserBadge(userId, this->moddexSelected_,
+                                   ModdexBadges::makeBadgeFromSlug(
+                                       this->moddexSelected_, selectedName, on));
+        }
+    }
+    this->actionInFlight_ = true;
+    this->setStatus(QStringLiteral("Updating Moddex animation..."));
+    this->rebuildContent();
+    this->updatePreview();
+
+    const QPointer<TwitchBadgePickerDialog> self = this;
+    const auto actionId =
+        this->moddexAnimateActionId_.isEmpty()
+            ? QString::fromLatin1(MODDEX_ANIMATE_ACTION_DEFAULT)
+            : this->moddexAnimateActionId_;
+    const auto argJson = QString::fromUtf8(
+        QJsonDocument(QJsonArray{on}).toJson(QJsonDocument::Compact));
+
+    this->moddexServerAction(
+        actionId, argJson, true, true,
+        [self](const QJsonObject &) {
+            if (!self)
+            {
+                return;
+            }
+            self->actionInFlight_ = false;
+            self->setStatus({});
+            self->rebuildContent();
+            self->updatePreview();
+        },
+        [self, userId, prev](const QString &error) {
+            if (!self)
+            {
+                return;
+            }
+            self->actionInFlight_ = false;
+            self->moddexAnimate_ = prev;
+            for (auto &opt : self->moddexBadges_)
+            {
+                opt.badge = makeSimpleGqlBadge(
+                    opt.slug, opt.name, moddexBadgeImageUrl(opt.slug, prev, 1),
+                    moddexBadgeImageUrl(opt.slug, prev, 2),
+                    moddexBadgeImageUrl(opt.slug, prev, 4));
+            }
+            if (!self->moddexSelected_.isEmpty())
+            {
+                QString selectedName;
+                for (const auto &opt : std::as_const(self->moddexBadges_))
+                {
+                    if (opt.slug == self->moddexSelected_)
+                    {
+                        selectedName = opt.name;
+                        break;
+                    }
+                }
+                if (auto *provider = getApp()->getModdexBadges())
+                {
+                    provider->setUserBadge(
+                        userId, self->moddexSelected_,
+                        ModdexBadges::makeBadgeFromSlug(
+                            self->moddexSelected_, selectedName, prev));
+                }
+            }
+            self->setStatus(
+                QStringLiteral("Could not change Moddex animation: %1")
+                    .arg(error),
+                true);
+            self->rebuildContent();
+            self->updatePreview();
+        });
+}
+
 void TwitchBadgePickerDialog::loadBetterino(bool force, bool preserveStatus)
 {
     if (this->betterinoLoading_ || (this->betterinoLoaded_ && !force))
@@ -8358,44 +9459,6 @@ void TwitchBadgePickerDialog::rebuildBetterino()
 
 namespace {
 
-QString sanitizeCookieValue(const QString &raw, const QString &cookieName)
-{
-    auto val = raw.trimmed();
-    const auto prefix = cookieName + u'=';
-    if (val.startsWith(prefix, Qt::CaseInsensitive))
-    {
-        val = val.mid(prefix.size()).trimmed();
-    }
-    const auto semi = val.indexOf(u';');
-    if (semi >= 0)
-    {
-        val = val.left(semi).trimmed();
-    }
-    if (val.size() >= 2 &&
-        ((val.front() == u'"' && val.back() == u'"') ||
-         (val.front() == u'\'' && val.back() == u'\'')))
-    {
-        val = val.mid(1, val.size() - 2).trimmed();
-    }
-    return val;
-}
-
-GqlBadge makeSimpleGqlBadge(const QString &id, const QString &title,
-                            const QString &img1, const QString &img2 = {},
-                            const QString &img4 = {})
-{
-    const auto resolved2 = img2.isEmpty() ? img1 : img2;
-    const auto resolved4 = img4.isEmpty() ? resolved2 : img4;
-    return GqlBadge{
-        .id = id,
-        .setID = id,
-        .title = title,
-        .image1x = img1,
-        .image2x = resolved2,
-        .image4x = resolved4,
-    };
-}
-
 QString pickCyexGraphQlImageUrl(const QJsonObject &imageObj, int targetScale)
 {
     auto host = imageObj.value(QStringLiteral("host")).toString().trimmed();
@@ -8783,7 +9846,8 @@ void TwitchBadgePickerDialog::ensureCyexTokenLoaded(
         return;
     }
 
-    this->cyexTvLoading_ = (this->view_ == View::CyexTv);
+    this->cyexTvLoading_ =
+        (this->view_ == View::CyexTv || this->view_ == View::CyexPaint);
     this->cyexDeckLoading_ = (this->view_ == View::CyexDeck);
     this->setStatus(QStringLiteral("Loading cyex.tv..."));
     this->rebuildContent();
@@ -8864,7 +9928,8 @@ void TwitchBadgePickerDialog::connectCyex()
     }
 
     const auto userId = account->getUserId();
-    this->cyexTvLoading_ = (this->view_ == View::CyexTv);
+    this->cyexTvLoading_ =
+        (this->view_ == View::CyexTv || this->view_ == View::CyexPaint);
     this->cyexDeckLoading_ = (this->view_ == View::CyexDeck);
     this->setStatus(QStringLiteral("Verifying cyex.tv login..."));
     this->rebuildContent();
@@ -8942,6 +10007,8 @@ void TwitchBadgePickerDialog::disconnectCyex()
     this->cyexTvLoaded_ = false;
     this->cyexTvBadges_.clear();
     this->cyexTvSelected_.clear();
+    this->cyexTvPaints_.clear();
+    this->cyexTvPaintSelected_.clear();
     this->cyexDeckLoaded_ = false;
     this->cyexDeckBadges_.clear();
     this->cyexDeckSelected_.clear();
@@ -8987,7 +10054,13 @@ void TwitchBadgePickerDialog::loadCyexTv(bool force)
         "      id name tooltip requiresSubscription"
         "      image { host animated files { name width height isStatic } }"
         "    }"
-        "    badgeId subscribed lockedBadgeIds"
+        "    paints {"
+        "      id name kind angle repeat shape color requiresSubscription"
+        "      stops { at color }"
+        "      shadows { x y radius color }"
+        "      image { host animated files { name width height isStatic } }"
+        "    }"
+        "    badgeId paintId subscribed lockedBadgeIds lockedPaintIds"
         "  }"
         "}");
 
@@ -9005,10 +10078,19 @@ void TwitchBadgePickerDialog::loadCyexTv(bool force)
             {
                 lockedIds.insert(v.toString());
             }
+            QSet<QString> lockedPaintIds;
+            for (const auto &v :
+                 mine.value(QStringLiteral("lockedPaintIds")).toArray())
+            {
+                lockedPaintIds.insert(v.toString());
+            }
 
             self->cyexTvSelected_ =
                 mine.value(QStringLiteral("badgeId")).toString().trimmed();
+            self->cyexTvPaintSelected_ =
+                mine.value(QStringLiteral("paintId")).toString().trimmed();
             self->cyexTvBadges_.clear();
+            self->cyexTvPaints_.clear();
 
             for (const auto &val :
                  mine.value(QStringLiteral("badges")).toArray())
@@ -9050,6 +10132,39 @@ void TwitchBadgePickerDialog::loadCyexTv(bool force)
                 });
             }
 
+            QJsonObject selectedPaintRaw;
+            for (const auto &val :
+                 mine.value(QStringLiteral("paints")).toArray())
+            {
+                if (!val.isObject())
+                {
+                    continue;
+                }
+                const auto obj = val.toObject();
+                const auto id =
+                    obj.value(QStringLiteral("id")).toString().trimmed();
+                if (id.isEmpty())
+                {
+                    continue;
+                }
+                auto name =
+                    obj.value(QStringLiteral("name")).toString().trimmed();
+                if (name.isEmpty())
+                {
+                    name = id;
+                }
+                if (id == self->cyexTvPaintSelected_)
+                {
+                    selectedPaintRaw = obj;
+                }
+                self->cyexTvPaints_.push_back({
+                    .id = id,
+                    .name = name,
+                    .locked = lockedPaintIds.contains(id),
+                    .rawPaint = obj,
+                });
+            }
+
             if (auto *provider = getApp()->getCyexTvBadges())
             {
                 const auto account =
@@ -9077,12 +10192,22 @@ void TwitchBadgePickerDialog::loadCyexTv(bool force)
                         !selectedRaw.isEmpty()
                             ? CyexTvBadges::makeBadgeFromGraphQL(selectedRaw)
                             : nullptr);
+                    provider->setUserPaint(
+                        account->getUserId(), account->getUserName(),
+                        self->cyexTvPaintSelected_.isEmpty()
+                            ? std::nullopt
+                            : std::optional<QString>(
+                                  self->cyexTvPaintSelected_),
+                        !selectedPaintRaw.isEmpty()
+                            ? CyexTvBadges::makePaintFromGraphQL(
+                                  selectedPaintRaw)
+                            : nullptr);
                 }
             }
 
             self->cyexTvLoading_ = false;
             self->cyexTvLoaded_ = true;
-            if (self->view_ == View::CyexTv)
+            if (self->view_ == View::CyexTv || self->view_ == View::CyexPaint)
             {
                 self->setStatus({});
                 self->rebuildContent();
@@ -9096,10 +10221,10 @@ void TwitchBadgePickerDialog::loadCyexTv(bool force)
             }
             self->cyexTvLoading_ = false;
             self->cyexTvLoaded_ = false;
-            if (self->view_ == View::CyexTv)
+            if (self->view_ == View::CyexTv || self->view_ == View::CyexPaint)
             {
                 self->setStatus(
-                    QStringLiteral("Could not load cyex.tv badges: %1")
+                    QStringLiteral("Could not load cyex.tv cosmetics: %1")
                         .arg(error),
                     true);
                 self->rebuildContent();
@@ -9338,6 +10463,261 @@ void TwitchBadgePickerDialog::selectCyexTv(const QString &badgeId,
             }
             self->setStatus(
                 QStringLiteral("Could not change cyex.tv badge: %1").arg(error),
+                true);
+            self->rebuildContent();
+            self->updatePreview();
+        });
+}
+
+void TwitchBadgePickerDialog::rebuildCyexPaint()
+{
+    const bool connected = !this->cyexToken_.isEmpty();
+
+    auto *headerRow = new QWidget(this->contentWidget_);
+    auto *header = new QHBoxLayout(headerRow);
+    header->setContentsMargins(0, 0, 0, 0);
+    auto *texts = new QVBoxLayout();
+    texts->setSpacing(0);
+    auto *title =
+        new QLabel(QStringLiteral("cyex.tv paints"), this->contentWidget_);
+    title->setObjectName("TwitchBadgePickerSectionLabel");
+    texts->addWidget(title);
+    auto *hint = new QLabel(
+        connected
+            ? QStringLiteral("Click a paint to wear it in chat (shares login "
+                             "with Cyex TV and Cyex Deck). Tip: set Settings "
+                             "-> Advanced -> Username paints to \"cyex.tv\" "
+                             "to prioritize cyex.tv paints.")
+            : QStringLiteral("Connect cyex.tv to choose your Cyex TV paint, "
+                             "badge, and Cyex Deck badge."),
+        this->contentWidget_);
+    hint->setWordWrap(true);
+    texts->addWidget(hint);
+    header->addLayout(texts, 1);
+
+    auto *connectButton =
+        new QPushButton(connected ? "Disconnect" : "Connect", headerRow);
+    connectButton->setCursor(Qt::PointingHandCursor);
+    connectButton->setEnabled(!this->cyexTvLoading_ && !this->actionInFlight_);
+    QObject::connect(connectButton, &QPushButton::clicked, this,
+                     [this, connected] {
+                         QTimer::singleShot(0, this, [this, connected] {
+                             if (connected)
+                             {
+                                 this->disconnectCyex();
+                             }
+                             else
+                             {
+                                 this->connectCyex();
+                             }
+                         });
+                     });
+    header->addWidget(connectButton, 0, Qt::AlignTop);
+    this->contentLayout_->addWidget(headerRow);
+
+    if (!connected || this->cyexTvLoading_ || !this->cyexTvLoaded_)
+    {
+        return;
+    }
+
+    if (this->cyexTvPaints_.isEmpty())
+    {
+        this->contentLayout_->addWidget(makeEmptyListLabel(
+            QStringLiteral("You don't have any cyex.tv paints yet."),
+            this->contentWidget_));
+        return;
+    }
+
+    const auto account = getApp()->getAccounts()->twitch.getCurrent();
+    const QString userName =
+        (account && !account->isAnon()) ? account->getUserName()
+                                        : QStringLiteral("Preview");
+    const QColor userColor =
+        (account && !account->isAnon() && account->color().isValid())
+            ? account->color()
+            : getApp()->getThemes()->window.text;
+
+    const auto needle = this->searchQuery_.trimmed();
+    constexpr int gridColumns = 2;
+    auto *gridWidget = new QWidget(this->contentWidget_);
+    auto *grid = new QGridLayout(gridWidget);
+    grid->setContentsMargins(0, 0, 0, 0);
+    grid->setSpacing(BADGE_GRID_SPACING);
+
+    int row = 0;
+    int col = 0;
+    const auto next = [&] {
+        if (++col >= gridColumns)
+        {
+            col = 0;
+            ++row;
+        }
+    };
+
+    if (needle.isEmpty())
+    {
+        auto *noneTile = new PaintTileButton(
+            {}, QStringLiteral("No paint"), userName, userColor, gridWidget);
+        noneTile->setToolTip(QStringLiteral("No cyex.tv paint"));
+        noneTile->setSelected(this->cyexTvPaintSelected_.isEmpty());
+        noneTile->setEnabled(!this->actionInFlight_);
+        QObject::connect(noneTile, &QPushButton::clicked, this, [this] {
+            this->selectCyexPaint({}, QStringLiteral("none"), {});
+        });
+        grid->addWidget(noneTile, row, col);
+        next();
+    }
+
+    int shown = 0;
+    for (const auto &opt : std::as_const(this->cyexTvPaints_))
+    {
+        if (!needle.isEmpty() &&
+            !opt.name.contains(needle, Qt::CaseInsensitive) &&
+            !opt.id.contains(needle, Qt::CaseInsensitive))
+        {
+            continue;
+        }
+        auto paintObj = CyexTvBadges::makePaintFromGraphQL(opt.rawPaint);
+        auto *tile = new PaintTileButton(opt.id, opt.name, userName, userColor,
+                                         gridWidget, false, paintObj);
+        if (opt.locked)
+        {
+            tile->setToolTip(
+                QStringLiteral("%1 (Requires cyex.tv subscription)")
+                    .arg(opt.name));
+        }
+        tile->setSelected(this->cyexTvPaintSelected_ == opt.id);
+        tile->setEnabled(!this->actionInFlight_ && !opt.locked);
+        QObject::connect(tile, &QPushButton::clicked, this, [this, opt] {
+            this->selectCyexPaint(opt.id, opt.name, opt.rawPaint);
+        });
+        grid->addWidget(tile, row, col);
+        ++shown;
+        next();
+    }
+
+    if (shown == 0 && !needle.isEmpty())
+    {
+        gridWidget->deleteLater();
+        this->contentLayout_->addWidget(makeEmptyListLabel(
+            QStringLiteral("No matching paints."), this->contentWidget_));
+        return;
+    }
+
+    this->contentLayout_->addWidget(gridWidget);
+}
+
+void TwitchBadgePickerDialog::selectCyexPaint(const QString &paintId,
+                                              const QString &name,
+                                              const QJsonObject &rawPaint)
+{
+    if (this->actionInFlight_)
+    {
+        return;
+    }
+    const auto account = getApp()->getAccounts()->twitch.getCurrent();
+    if (!account || account->isAnon())
+    {
+        return;
+    }
+
+    const auto userId = account->getUserId();
+    const auto loginName = account->getUserName();
+    const auto prev = this->cyexTvPaintSelected_;
+    QJsonObject prevRaw;
+    if (!prev.isEmpty())
+    {
+        for (const auto &opt : std::as_const(this->cyexTvPaints_))
+        {
+            if (opt.id == prev)
+            {
+                prevRaw = opt.rawPaint;
+                break;
+            }
+        }
+    }
+
+    this->cyexTvPaintSelected_ = paintId;
+    if (auto *provider = getApp()->getCyexTvBadges())
+    {
+        provider->setUserPaint(
+            userId, loginName,
+            paintId.isEmpty() ? std::nullopt : std::optional<QString>(paintId),
+            !rawPaint.isEmpty() ? CyexTvBadges::makePaintFromGraphQL(rawPaint)
+                                : nullptr);
+    }
+    this->actionInFlight_ = true;
+    this->setStatus(QStringLiteral("Updating cyex.tv paint..."));
+    this->rebuildContent();
+    this->updatePreview();
+
+    const QPointer<TwitchBadgePickerDialog> self = this;
+    const auto mutation = QStringLiteral(
+        "mutation SelectPaint($paintId: String) {"
+        "  selectCosmetics(paintId: $paintId) { paintId }"
+        "}");
+    const QJsonObject vars{
+        {QStringLiteral("paintId"),
+         paintId.isEmpty() ? QJsonValue(QJsonValue::Null)
+                           : QJsonValue(paintId)},
+    };
+
+    this->cyexRequest(
+        mutation, vars,
+        [self, userId, loginName, paintId, name,
+         rawPaint](const QJsonObject &data) {
+            if (!self)
+            {
+                return;
+            }
+            const auto selectedId =
+                data.value(QStringLiteral("selectCosmetics"))
+                    .toObject()
+                    .value(QStringLiteral("paintId"))
+                    .toString()
+                    .trimmed();
+            self->cyexTvPaintSelected_ = selectedId;
+            if (auto *provider = getApp()->getCyexTvBadges())
+            {
+                provider->setUserPaint(
+                    userId, loginName,
+                    selectedId.isEmpty() ? std::nullopt
+                                         : std::optional<QString>(selectedId),
+                    (selectedId == paintId && !rawPaint.isEmpty())
+                        ? CyexTvBadges::makePaintFromGraphQL(rawPaint)
+                        : nullptr);
+            }
+            self->actionInFlight_ = false;
+            self->setStatus({});
+            if (self->channel_ != nullptr)
+            {
+                self->channel_->addSystemMessage(
+                    selectedId.isEmpty()
+                        ? QStringLiteral("cyex.tv paint hidden.")
+                        : QStringLiteral("cyex.tv paint set to: %1").arg(name));
+            }
+            self->rebuildContent();
+            self->updatePreview();
+        },
+        [self, userId, loginName, prev, prevRaw](const QString &error) {
+            if (!self)
+            {
+                return;
+            }
+            self->actionInFlight_ = false;
+            self->cyexTvPaintSelected_ = prev;
+            if (auto *provider = getApp()->getCyexTvBadges())
+            {
+                provider->setUserPaint(
+                    userId, loginName,
+                    prev.isEmpty() ? std::nullopt
+                                   : std::optional<QString>(prev),
+                    !prevRaw.isEmpty()
+                        ? CyexTvBadges::makePaintFromGraphQL(prevRaw)
+                        : nullptr);
+            }
+            self->setStatus(
+                QStringLiteral("Could not change cyex.tv paint: %1").arg(error),
                 true);
             self->rebuildContent();
             self->updatePreview();
@@ -10885,12 +12265,18 @@ void TwitchBadgePickerDialog::selectThisge(const QString &badgeId,
 
 namespace {
 
-QString parseWydiosToken(const QString &raw)
+struct ParsedWydiosCredential {
+    QString token;
+    bool preferCookie = false;
+};
+
+ParsedWydiosCredential parseWydiosCredential(const QString &raw)
 {
+    ParsedWydiosCredential out;
     auto value = raw.trimmed();
     if (value.isEmpty() || value.contains(u'\n') || value.contains(u'\r'))
     {
-        return {};
+        return out;
     }
 
     auto stripMatchingQuotes = [](QString &s) {
@@ -10903,30 +12289,69 @@ QString parseWydiosToken(const QString &raw)
     };
 
     stripMatchingQuotes(value);
-    if (value.startsWith(QStringLiteral("Authorization:"), Qt::CaseInsensitive))
+
+    if (value.startsWith(WYDIOS_COOKIE_PREFIX))
+    {
+        out.preferCookie = true;
+        value = value.mid(WYDIOS_COOKIE_PREFIX.size()).trimmed();
+        stripMatchingQuotes(value);
+    }
+
+    if (value.startsWith(QStringLiteral("Cookie:"), Qt::CaseInsensitive))
+    {
+        out.preferCookie = true;
+        value = value.mid(7).trimmed();
+    }
+    else if (value.startsWith(QStringLiteral("Authorization:"),
+                              Qt::CaseInsensitive))
     {
         value = value.mid(14).trimmed();
     }
+
     if (value.startsWith(QStringLiteral("Bearer "), Qt::CaseInsensitive))
     {
         value = value.mid(7).trimmed();
     }
-    stripMatchingQuotes(value);
 
-    if (value.compare(QStringLiteral("undefined"), Qt::CaseInsensitive) == 0 ||
+    const auto sessionIdx =
+        value.indexOf(QStringLiteral("wydios_session="), 0,
+                      Qt::CaseInsensitive);
+    if (sessionIdx >= 0)
+    {
+        out.preferCookie = true;
+        value = sanitizeCookieValue(value.mid(sessionIdx),
+                                    QStringLiteral("wydios_session"));
+    }
+    else
+    {
+        stripMatchingQuotes(value);
+    }
+
+    if (value.isEmpty() ||
+        value.compare(QStringLiteral("undefined"), Qt::CaseInsensitive) == 0 ||
         value.compare(QStringLiteral("null"), Qt::CaseInsensitive) == 0)
     {
         return {};
     }
-    return value;
+
+    out.token = value;
+    return out;
+}
+
+bool isWydiosAuthCode(const QString &code)
+{
+    return code == QStringLiteral("INVALID_TOKEN") ||
+           code == QStringLiteral("INVALID_SESSION") ||
+           code == QStringLiteral("NOT_AUTHENTICATED") ||
+           code == QStringLiteral("UNAUTHORIZED");
 }
 
 }  // namespace
 
 void TwitchBadgePickerDialog::wydiosRequestWithToken(
-    const QString &token, const QString &path,
-    const std::optional<QJsonObject> &patchBody,
-    const std::function<void(const QJsonObject &data)> &onData,
+    const QString &token, bool useCookie, bool allowAuthFallback,
+    const QString &path, const std::optional<QJsonObject> &patchBody,
+    const std::function<void(const QJsonObject &data, bool usedCookie)> &onData,
     const std::function<void(const QString &error)> &onError)
 {
     const QPointer<TwitchBadgePickerDialog> self = this;
@@ -10934,24 +12359,35 @@ void TwitchBadgePickerDialog::wydiosRequestWithToken(
         NetworkRequest(QUrl(QString::fromLatin1(WYDIOS_API_BASE) + path),
                        patchBody ? NetworkRequestType::Patch
                                  : NetworkRequestType::Get)
-            .header("Authorization", "Bearer " + token.toUtf8())
             .header("Accept", "application/json")
             .attribute(QNetworkRequest::CookieLoadControlAttribute,
                        QNetworkRequest::Manual)
             .attribute(QNetworkRequest::CookieSaveControlAttribute,
                        QNetworkRequest::Manual)
             .timeout(15000);
+    if (useCookie)
+    {
+        req = std::move(req)
+                  .header("Cookie", "wydios_session=" + token.toUtf8())
+                  .header("Origin", WYDIOS_ORIGIN);
+    }
+    else
+    {
+        req = std::move(req).header("Authorization",
+                                    "Bearer " + token.toUtf8());
+    }
     if (patchBody)
     {
         req = std::move(req).json(*patchBody);
     }
 
     const auto expiredMsg = QStringLiteral(
-        "Your Wydios API token is invalid or expired. Connect it again.");
+        "Your Wydios API token or session cookie is invalid or expired. "
+        "Connect it again.");
 
     std::move(req)
-        .onSuccess([self, onData, onError,
-                    expiredMsg](const NetworkResult &result) {
+        .onSuccess([self, token, useCookie, allowAuthFallback, path, patchBody,
+                    onData, onError, expiredMsg](const NetworkResult &result) {
             if (!self)
             {
                 return;
@@ -10962,9 +12398,15 @@ void TwitchBadgePickerDialog::wydiosRequestWithToken(
                 const auto dataObj = root.value(QStringLiteral("data")).toObject();
                 const auto code =
                     dataObj.value(QStringLiteral("code")).toString().trimmed();
-                if (code == QStringLiteral("INVALID_TOKEN") ||
-                    code == QStringLiteral("NOT_AUTHENTICATED"))
+                if (isWydiosAuthCode(code))
                 {
+                    if (allowAuthFallback)
+                    {
+                        self->wydiosRequestWithToken(token, !useCookie, false,
+                                                     path, patchBody, onData,
+                                                     onError);
+                        return;
+                    }
                     onError(expiredMsg);
                     return;
                 }
@@ -10976,9 +12418,10 @@ void TwitchBadgePickerDialog::wydiosRequestWithToken(
                             : reason);
                 return;
             }
-            onData(root.value(QStringLiteral("data")).toObject());
+            onData(root.value(QStringLiteral("data")).toObject(), useCookie);
         })
-        .onError([self, onError, expiredMsg](const NetworkResult &result) {
+        .onError([self, token, useCookie, allowAuthFallback, path, patchBody,
+                  onData, onError, expiredMsg](const NetworkResult &result) {
             if (!self)
             {
                 return;
@@ -10987,10 +12430,14 @@ void TwitchBadgePickerDialog::wydiosRequestWithToken(
             const auto dataObj = root.value(QStringLiteral("data")).toObject();
             const auto code =
                 dataObj.value(QStringLiteral("code")).toString().trimmed();
-            if (result.status() == 401 ||
-                code == QStringLiteral("INVALID_TOKEN") ||
-                code == QStringLiteral("NOT_AUTHENTICATED"))
+            if (result.status() == 401 || isWydiosAuthCode(code))
             {
+                if (allowAuthFallback)
+                {
+                    self->wydiosRequestWithToken(token, !useCookie, false, path,
+                                                 patchBody, onData, onError);
+                    return;
+                }
                 onError(expiredMsg);
                 return;
             }
@@ -11014,8 +12461,40 @@ void TwitchBadgePickerDialog::wydiosRequest(
     const std::function<void(const QJsonObject &data)> &onData,
     const std::function<void(const QString &error)> &onError)
 {
-    this->wydiosRequestWithToken(this->wydiosToken_, path, patchBody, onData,
-                                 onError);
+    const auto parsed = parseWydiosCredential(this->wydiosToken_);
+    if (parsed.token.isEmpty())
+    {
+        onError(QStringLiteral(
+            "Your Wydios login is invalid. Disconnect and connect it again."));
+        return;
+    }
+
+    const QPointer<TwitchBadgePickerDialog> self = this;
+    this->wydiosRequestWithToken(
+        parsed.token, parsed.preferCookie, true, path, patchBody,
+        [self, token = parsed.token, onData](const QJsonObject &data,
+                                             bool usedCookie) {
+            if (!self)
+            {
+                return;
+            }
+            const auto canonical =
+                usedCookie ? (WYDIOS_COOKIE_PREFIX.toString() + token) : token;
+            if (self->wydiosToken_ != canonical)
+            {
+                self->wydiosToken_ = canonical;
+                const auto account =
+                    getApp()->getAccounts()->twitch.getCurrent();
+                if (account && !account->isAnon())
+                {
+                    Credentials::instance().set(
+                        QString::fromLatin1(WYDIOS_CREDENTIAL_PROVIDER),
+                        account->getUserId(), canonical);
+                }
+            }
+            onData(data);
+        },
+        onError);
 }
 
 void TwitchBadgePickerDialog::connectWydios()
@@ -11033,23 +12512,30 @@ void TwitchBadgePickerDialog::connectWydios()
     const auto pasted = this->askForToken(
         QStringLiteral("Wydios"), {}, QString::fromLatin1(WYDIOS_DASHBOARD_URL),
         QStringLiteral(
+            "Option 1 (API Token):\n"
             "1. Click \"Open Wydios\" (opens wydios.de/dashboard) and sign in. "
             "Make sure Twitch is linked under Connected Accounts.\n"
             "2. Scroll to API ACCESS -> Create an API Token and click Create "
             "Token.\n"
             "3. Copy the token and paste it below.\n\n"
+            "Option 2 (Session Cookie):\n"
+            "Open DevTools (F12) -> Storage / Application -> Cookies -> "
+            "https://api.wydios.de (or https://wydios.de), copy the value of "
+            "\"wydios_session\" and paste it below (no prefix needed).\n\n"
             "It stays on this device."),
-        QStringLiteral("Wydios API token"));
+        QStringLiteral("Wydios API token or wydios_session cookie"));
     if (!self || !pasted)
     {
         return;
     }
 
-    const auto token = parseWydiosToken(*pasted);
-    if (token.isEmpty())
+    const auto parsed = parseWydiosCredential(*pasted);
+    if (parsed.token.isEmpty())
     {
-        this->setStatus(QStringLiteral("Paste a valid Wydios API token."),
-                        true);
+        this->setStatus(
+            QStringLiteral(
+                "Paste a valid Wydios API token or wydios_session cookie."),
+            true);
         this->rebuildContent();
         return;
     }
@@ -11060,8 +12546,10 @@ void TwitchBadgePickerDialog::connectWydios()
     this->rebuildContent();
 
     this->wydiosRequestWithToken(
-        token, QStringLiteral("/auth/session"), std::nullopt,
-        [self, userId, token](const QJsonObject &data) {
+        parsed.token, parsed.preferCookie, true, QStringLiteral("/auth/session"),
+        std::nullopt,
+        [self, userId, token = parsed.token](const QJsonObject &data,
+                                             bool usedCookie) {
             if (!self)
             {
                 return;
@@ -11074,18 +12562,21 @@ void TwitchBadgePickerDialog::connectWydios()
                 {
                     self->setStatus(
                         QStringLiteral("Could not connect Wydios: Invalid or "
-                                       "expired API token."),
+                                       "expired API token or session cookie."),
                         true);
                     self->rebuildContent();
                 }
                 return;
             }
+            const auto canonical =
+                usedCookie ? (WYDIOS_COOKIE_PREFIX.toString() + token) : token;
             self->wydiosLoading_ = false;
-            self->wydiosToken_ = token;
+            self->wydiosToken_ = canonical;
             self->wydiosTokenRead_ = true;
             self->wydiosLoaded_ = false;
             Credentials::instance().set(
-                QString::fromLatin1(WYDIOS_CREDENTIAL_PROVIDER), userId, token);
+                QString::fromLatin1(WYDIOS_CREDENTIAL_PROVIDER), userId,
+                canonical);
             if (self->view_ == View::Wydios)
             {
                 self->setStatus({});

@@ -1078,6 +1078,8 @@ bool isCustomBadgeEnabled(CustomBadgeKind kind)
             return getSettings()->showBadgesThisge.getValue();
         case CustomBadgeKind::Twir:
             return getSettings()->showBadgesTwir.getValue();
+        case CustomBadgeKind::Previews:
+            return getSettings()->showBadgesPreviews.getValue();
     }
     return true;
 }

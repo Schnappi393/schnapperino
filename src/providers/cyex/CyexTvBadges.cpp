@@ -4,6 +4,7 @@
 
 #include "providers/cyex/CyexTvBadges.hpp"
 
+#include "Application.hpp"
 #include "common/Literals.hpp"
 #include "common/network/NetworkRequest.hpp"
 #include "common/network/NetworkResult.hpp"
@@ -11,6 +12,11 @@
 #include "messages/Emote.hpp"
 #include "messages/Image.hpp"
 #include "messages/ImageSet.hpp"
+#include "providers/seventv/paints/LinearGradientPaint.hpp"
+#include "providers/seventv/paints/Paint.hpp"
+#include "providers/seventv/paints/PaintDropShadow.hpp"
+#include "providers/seventv/paints/RadialGradientPaint.hpp"
+#include "providers/seventv/paints/UrlPaint.hpp"
 #include "singletons/Settings.hpp"
 #include "singletons/WindowManager.hpp"
 
@@ -290,11 +296,256 @@ EmotePtr parseCatalogBadge(const QJsonObject &obj, bool graphQlShape)
     });
 }
 
+bool cyexCosmeticsActive()
+{
+    if (getSettings()->showBadgesCyexTv)
+    {
+        return true;
+    }
+    const auto src = getSettings()->usernamePaintSource.getEnum();
+    return src == UsernamePaintSource::Automatic ||
+           src == UsernamePaintSource::CyexTV;
+}
+
+std::optional<QColor> parseCyexColor(const QString &raw)
+{
+    const auto s = raw.trimmed();
+    if (!s.startsWith(u'#'))
+    {
+        return std::nullopt;
+    }
+    const auto hex = QStringView(s).mid(1);
+    bool ok = false;
+    if (hex.size() == 6)
+    {
+        const auto val = hex.toUInt(&ok, 16);
+        if (!ok)
+        {
+            return std::nullopt;
+        }
+        return QColor(int((val >> 16) & 0xFF), int((val >> 8) & 0xFF),
+                      int(val & 0xFF), 255);
+    }
+    if (hex.size() == 8)
+    {
+        // CSS #RRGGBBAA (NOT Qt's #AARRGGBB!)
+        const auto val = hex.toUInt(&ok, 16);
+        if (!ok)
+        {
+            return std::nullopt;
+        }
+        return QColor(int((val >> 24) & 0xFF), int((val >> 16) & 0xFF),
+                      int((val >> 8) & 0xFF), int(val & 0xFF));
+    }
+    return std::nullopt;
+}
+
+std::shared_ptr<Paint> parseCatalogPaint(const QJsonObject &obj,
+                                         bool graphQlShape)
+{
+    const auto id = obj.value(u"id"_s).toString().trimmed();
+    if (id.isEmpty() || id.size() > 64)
+    {
+        return nullptr;
+    }
+    auto name = obj.value(u"name"_s).toString().trimmed();
+    if (name.isEmpty())
+    {
+        name = id;
+    }
+    const auto kind = obj.value(u"kind"_s).toString().trimmed().toLower();
+    const bool repeat = obj.value(u"repeat"_s).toBool(false);
+    const float angle =
+        float(std::clamp(obj.value(u"angle"_s).toDouble(0.0), 0.0, 360.0));
+    const auto fallbackColor =
+        parseCyexColor(obj.value(u"color"_s).toString());
+
+    std::vector<PaintDropShadow> shadows;
+    const auto shadowsArr = obj.value(u"shadows"_s).toArray();
+    const qsizetype maxShadows = std::min<qsizetype>(shadowsArr.size(), 4);
+    for (qsizetype i = 0; i < maxShadows; ++i)
+    {
+        if (!shadowsArr[i].isObject())
+        {
+            continue;
+        }
+        const auto sh = shadowsArr[i].toObject();
+        const auto c = parseCyexColor(sh.value(u"color"_s).toString());
+        if (!c)
+        {
+            continue;
+        }
+        const float x =
+            float(std::clamp(sh.value(u"x"_s).toDouble(0.0), -16.0, 16.0));
+        const float y =
+            float(std::clamp(sh.value(u"y"_s).toDouble(0.0), -16.0, 16.0));
+        const float r =
+            float(std::clamp(sh.value(u"radius"_s).toDouble(0.0), 0.0, 16.0));
+        shadows.emplace_back(x, y, r, *c, true);
+    }
+
+    std::shared_ptr<Paint> paint;
+    if (kind == u"image"_s)
+    {
+        const auto imageObj = obj.value(u"image"_s).toObject();
+        const auto hostPrefix = imageObj.value(u"host"_s).toString().trimmed();
+        const auto filesArr = imageObj.value(u"files"_s).toArray();
+
+        std::vector<PicEntry> animatedPics;
+        std::vector<PicEntry> staticPics;
+
+        for (const auto &val : filesArr)
+        {
+            if (!val.isObject())
+            {
+                continue;
+            }
+            const auto f = val.toObject();
+            const auto fileName = f.value(u"name"_s).toString().trimmed();
+            if (fileName.isEmpty() || fileName.contains(u".."))
+            {
+                continue;
+            }
+            const auto format = f.value(u"format"_s).toString().toLower();
+            if (!format.isEmpty() && format != u"webp"_s)
+            {
+                continue;
+            }
+            if (format.isEmpty() &&
+                !fileName.endsWith(u".webp"_s, Qt::CaseInsensitive))
+            {
+                continue;
+            }
+            QString url;
+            if (graphQlShape)
+            {
+                if (!validHostPrefix(hostPrefix))
+                {
+                    continue;
+                }
+                auto base = hostPrefix;
+                while (base.endsWith(u'/'))
+                {
+                    base.chop(1);
+                }
+                url = base + u'/' + fileName;
+            }
+            else
+            {
+                url = f.value(u"url"_s).toString().trimmed();
+                if (url.isEmpty() && validHostPrefix(hostPrefix))
+                {
+                    auto base = hostPrefix;
+                    while (base.endsWith(u'/'))
+                    {
+                        base.chop(1);
+                    }
+                    url = base + u'/' + fileName;
+                }
+            }
+            if (!validImageUrl(url))
+            {
+                continue;
+            }
+
+            int scale = f.value(u"scale"_s).toInt();
+            if (scale <= 0)
+            {
+                if (fileName.startsWith(u"1x"_s))
+                {
+                    scale = 1;
+                }
+                else if (fileName.startsWith(u"2x"_s))
+                {
+                    scale = 2;
+                }
+                else if (fileName.startsWith(u"4x"_s))
+                {
+                    scale = 4;
+                }
+                else
+                {
+                    scale = 1;
+                }
+            }
+            const bool isStatic = graphQlShape
+                                      ? f.value(u"isStatic"_s).toBool()
+                                      : f.value(u"is_static"_s).toBool();
+            if (isStatic)
+            {
+                staticPics.push_back({.scale = scale, .url = std::move(url)});
+            }
+            else
+            {
+                animatedPics.push_back({.scale = scale, .url = std::move(url)});
+            }
+        }
+
+        const auto &chosen = animatedPics.empty() ? staticPics : animatedPics;
+        const auto bestUrl = pickBestScale(chosen, 2);
+        if (!bestUrl.isEmpty())
+        {
+            paint = std::make_shared<UrlPaint>(
+                name, id, Image::fromUrl(Url{bestUrl}), std::move(shadows));
+        }
+    }
+    else
+    {
+        QGradientStops stops;
+        const auto stopsArr = obj.value(u"stops"_s).toArray();
+        const qsizetype maxStops = std::min<qsizetype>(stopsArr.size(), 10);
+        double lastPos = 0.0;
+        for (qsizetype i = 0; i < maxStops; ++i)
+        {
+            if (!stopsArr[i].isObject())
+            {
+                continue;
+            }
+            const auto st = stopsArr[i].toObject();
+            const auto c = parseCyexColor(st.value(u"color"_s).toString());
+            if (!c)
+            {
+                continue;
+            }
+            lastPos =
+                std::max(lastPos, std::clamp(st.value(u"at"_s).toDouble(0.0),
+                                             0.0, 1.0));
+            stops.append(QGradientStop(lastPos, *c));
+        }
+        if (stops.size() >= 2)
+        {
+            if (kind == u"radial_gradient"_s)
+            {
+                paint = std::make_shared<RadialGradientPaint>(
+                    name, id, std::move(stops), repeat, std::move(shadows));
+            }
+            else if (kind == u"linear_gradient"_s)
+            {
+                paint = std::make_shared<LinearGradientPaint>(
+                    name, id, fallbackColor, std::move(stops), repeat, angle,
+                    std::move(shadows));
+            }
+        }
+    }
+
+    if (paint)
+    {
+        paint->setSourceName(QStringLiteral("cyex.tv"));
+    }
+    return paint;
+}
+
 }  // namespace
 
 EmotePtr CyexTvBadges::makeBadgeFromGraphQL(const QJsonObject &badgeObj)
 {
     return parseCatalogBadge(badgeObj, true);
+}
+
+std::shared_ptr<Paint> CyexTvBadges::makePaintFromGraphQL(
+    const QJsonObject &paintObj)
+{
+    return parseCatalogPaint(paintObj, true);
 }
 
 void CyexTvBadges::initialize()
@@ -322,13 +573,21 @@ void CyexTvBadges::initialize()
             if (!this->initialized_)
             {
                 QTimer::singleShot(3900, this, [this] {
-                    if (getSettings()->showBadgesCyexTv)
+                    if (cyexCosmeticsActive())
                     {
                         this->load();
                     }
                 });
             }
             else
+            {
+                this->load();
+            }
+        },
+        this->signalHolder_);
+    getSettings()->usernamePaintSource.connect(
+        [this](const auto &, const auto &) {
+            if (cyexCosmeticsActive())
             {
                 this->load();
             }
@@ -448,6 +707,159 @@ std::optional<EmotePtr> CyexTvBadges::getKickBadge(uint64_t kickID)
     return result;
 }
 
+void CyexTvBadges::ensureUserScheduled(const QString &userID, bool kick)
+{
+    if (!validUserId(userID) || !cyexCosmeticsActive())
+    {
+        return;
+    }
+
+    const auto now = std::chrono::steady_clock::now();
+    bool needsFetch = false;
+    {
+        std::shared_lock lock(this->mutex_);
+        const auto &cache = kick ? this->kickUsers_ : this->twitchUsers_;
+        if (const auto it = cache.find(userID); it != cache.end())
+        {
+            if (now - it->second.fetchedAt >= USER_CACHE_TTL)
+            {
+                needsFetch = true;
+            }
+        }
+        else
+        {
+            needsFetch = true;
+        }
+    }
+
+    if (needsFetch)
+    {
+        bool scheduled = false;
+        {
+            std::lock_guard lock(this->pendingMutex_);
+            auto &inFlight =
+                kick ? this->inFlightKick_ : this->inFlightTwitch_;
+            auto &pending = kick ? this->pendingKick_ : this->pendingTwitch_;
+            if (!inFlight.contains(userID) && pending.insert(userID).second)
+            {
+                scheduled = true;
+            }
+        }
+        if (scheduled)
+        {
+            this->scheduleFlush();
+        }
+    }
+}
+
+void CyexTvBadges::registerUser(const QString &userID, const QString &loginName,
+                                bool kick)
+{
+    if (!validUserId(userID))
+    {
+        return;
+    }
+    const auto lowerLogin = loginName.trimmed().toLower();
+    if (!lowerLogin.isEmpty())
+    {
+        std::unique_lock lock(this->mutex_);
+        auto &map = kick ? this->kickLoginToId_ : this->twitchLoginToId_;
+        map[lowerLogin] = userID;
+    }
+    this->ensureUserScheduled(userID, kick);
+}
+
+std::shared_ptr<Paint> CyexTvBadges::getPaint(const QString &userName,
+                                              bool kick) const
+{
+    const auto lowerLogin = userName.trimmed().toLower();
+    if (lowerLogin.isEmpty())
+    {
+        return nullptr;
+    }
+    std::shared_lock lock(this->mutex_);
+    const auto &loginMap = kick ? this->kickLoginToId_ : this->twitchLoginToId_;
+    const auto idIt = loginMap.find(lowerLogin);
+    if (idIt == loginMap.end())
+    {
+        return nullptr;
+    }
+    const auto &cache = kick ? this->kickUsers_ : this->twitchUsers_;
+    const auto uIt = cache.find(idIt->second);
+    if (uIt == cache.end() || uIt->second.paintId.isEmpty())
+    {
+        return nullptr;
+    }
+    const auto pIt = this->paintCatalog_.find(uIt->second.paintId);
+    if (pIt == this->paintCatalog_.end())
+    {
+        return nullptr;
+    }
+    return pIt->second;
+}
+
+std::shared_ptr<Paint> CyexTvBadges::getPaintById(const QString &paintId) const
+{
+    if (paintId.isEmpty())
+    {
+        return nullptr;
+    }
+    std::shared_lock lock(this->mutex_);
+    const auto it = this->paintCatalog_.find(paintId);
+    if (it == this->paintCatalog_.end())
+    {
+        return nullptr;
+    }
+    return it->second;
+}
+
+void CyexTvBadges::setUserPaint(const QString &userID, const QString &loginName,
+                                const std::optional<QString> &paintId,
+                                std::shared_ptr<Paint> fallbackPaint)
+{
+    if (!validUserId(userID))
+    {
+        return;
+    }
+
+    const auto now = std::chrono::steady_clock::now();
+    const auto lowerLogin = loginName.trimmed().toLower();
+    {
+        std::unique_lock lock(this->mutex_);
+        if (!lowerLogin.isEmpty())
+        {
+            this->twitchLoginToId_[lowerLogin] = userID;
+        }
+        auto &entry = this->twitchUsers_[userID];
+        if (paintId && !paintId->isEmpty())
+        {
+            if (fallbackPaint)
+            {
+                this->paintCatalog_[*paintId] = std::move(fallbackPaint);
+            }
+            entry.paintId = *paintId;
+        }
+        else
+        {
+            entry.paintId.clear();
+        }
+        entry.fetchedAt = now;
+        entry.paintPinnedUntil = now + LOCAL_PIN_TTL;
+        this->trimCacheLocked(this->twitchUsers_);
+    }
+
+    WindowManager::notifyBadgesUpdated(userID);
+    QMetaObject::invokeMethod(
+        this,
+        [] {
+            if (auto *windows = getApp()->getWindows())
+            {
+                windows->invalidateChannelViewBuffers();
+            }
+        },
+        Qt::QueuedConnection);
+}
+
 void CyexTvBadges::setUserBadge(const QString &userID,
                                 const std::optional<QString> &badgeId,
                                 EmotePtr fallbackEmote)
@@ -460,26 +872,21 @@ void CyexTvBadges::setUserBadge(const QString &userID,
     const auto now = std::chrono::steady_clock::now();
     {
         std::unique_lock lock(this->mutex_);
+        auto &entry = this->twitchUsers_[userID];
         if (badgeId && !badgeId->isEmpty())
         {
             if (fallbackEmote)
             {
                 this->catalog_[*badgeId] = std::move(fallbackEmote);
             }
-            this->twitchUsers_[userID] = CachedUser{
-                .badgeId = *badgeId,
-                .fetchedAt = now,
-                .pinnedUntil = now + LOCAL_PIN_TTL,
-            };
+            entry.badgeId = *badgeId;
         }
         else
         {
-            this->twitchUsers_[userID] = CachedUser{
-                .badgeId = {},
-                .fetchedAt = now,
-                .pinnedUntil = now + LOCAL_PIN_TTL,
-            };
+            entry.badgeId.clear();
         }
+        entry.fetchedAt = now;
+        entry.pinnedUntil = now + LOCAL_PIN_TTL;
         this->trimCacheLocked(this->twitchUsers_);
     }
 
@@ -501,7 +908,7 @@ void CyexTvBadges::scheduleFlush()
 
 void CyexTvBadges::flushPending()
 {
-    if (!getSettings()->showBadgesCyexTv)
+    if (!cyexCosmeticsActive())
     {
         std::lock_guard lock(this->pendingMutex_);
         this->pendingTwitch_.clear();
@@ -574,7 +981,11 @@ void CyexTvBadges::lookupBatch(const QString &platform,
             const auto root = result.parseJson();
             const auto usersArr = root.value(u"users"_s).toArray();
 
-            std::unordered_map<QString, QString> found;
+            struct FoundCosmetics {
+                QString badgeId;
+                QString paintId;
+            };
+            std::unordered_map<QString, FoundCosmetics> found;
             for (const auto &val : usersArr)
             {
                 if (!val.isObject())
@@ -589,13 +1000,18 @@ void CyexTvBadges::lookupBatch(const QString &platform,
                     continue;
                 }
                 const auto bid = obj.value(u"badge_id"_s).toString().trimmed();
-                if (!bid.isEmpty())
+                const auto pid = obj.value(u"paint_id"_s).toString().trimmed();
+                if (!bid.isEmpty() || !pid.isEmpty())
                 {
-                    found.emplace(uid, bid);
+                    found.emplace(uid, FoundCosmetics{
+                                           .badgeId = bid,
+                                           .paintId = pid,
+                                       });
                 }
             }
 
-            std::vector<QString> changed;
+            std::vector<QString> changedBadges;
+            bool changedPaints = false;
             const auto now = std::chrono::steady_clock::now();
             {
                 std::unique_lock lock(this->mutex_);
@@ -604,37 +1020,65 @@ void CyexTvBadges::lookupBatch(const QString &platform,
                 {
                     const auto foundIt = found.find(id);
                     const QString nextBadge =
-                        foundIt != found.end() ? foundIt->second : QString{};
-                    const auto prevIt = cache.find(id);
-                    const bool isPinned =
-                        prevIt != cache.end() && now < prevIt->second.pinnedUntil;
-                    if (isPinned)
+                        foundIt != found.end() ? foundIt->second.badgeId
+                                               : QString{};
+                    const QString nextPaint =
+                        foundIt != found.end() ? foundIt->second.paintId
+                                               : QString{};
+                    auto &entry = cache[id];
+                    const bool badgePinned = now < entry.pinnedUntil;
+                    if (badgePinned)
                     {
-                        if (nextBadge == prevIt->second.badgeId)
+                        if (nextBadge == entry.badgeId)
                         {
-                            prevIt->second.pinnedUntil = {};
-                            prevIt->second.fetchedAt = now;
+                            entry.pinnedUntil = {};
                         }
-                        continue;
                     }
-                    const QString prevBadge =
-                        prevIt != cache.end() ? prevIt->second.badgeId
-                                              : QString{};
-                    if (prevBadge != nextBadge)
+                    else
                     {
-                        changed.push_back(id);
+                        if (entry.badgeId != nextBadge)
+                        {
+                            changedBadges.push_back(id);
+                        }
+                        entry.badgeId = nextBadge;
                     }
-                    cache[id] = CachedUser{
-                        .badgeId = nextBadge,
-                        .fetchedAt = now,
-                    };
+
+                    const bool paintPinned = now < entry.paintPinnedUntil;
+                    if (paintPinned)
+                    {
+                        if (nextPaint == entry.paintId)
+                        {
+                            entry.paintPinnedUntil = {};
+                        }
+                    }
+                    else
+                    {
+                        if (entry.paintId != nextPaint)
+                        {
+                            changedPaints = true;
+                        }
+                        entry.paintId = nextPaint;
+                    }
+                    entry.fetchedAt = now;
                 }
                 this->trimCacheLocked(cache);
             }
 
-            if (!changed.empty())
+            if (!changedBadges.empty())
             {
                 WindowManager::notifyBadgesUpdated();
+            }
+            if (changedPaints)
+            {
+                QMetaObject::invokeMethod(
+                    this,
+                    [] {
+                        if (auto *windows = getApp()->getWindows())
+                        {
+                            windows->invalidateChannelViewBuffers();
+                        }
+                    },
+                    Qt::QueuedConnection);
             }
         })
         .onError([isKick](const NetworkResult &result) {
@@ -713,8 +1157,22 @@ bool CyexTvBadges::applyCatalog(const QByteArray &payload)
         }
     }
 
+    std::unordered_map<QString, std::shared_ptr<Paint>> nextPaints;
+    for (const auto &val : document.object().value(u"paints"_s).toArray())
+    {
+        if (!val.isObject())
+        {
+            continue;
+        }
+        if (auto paint = parseCatalogPaint(val.toObject(), false))
+        {
+            nextPaints.emplace(paint->id, std::move(paint));
+        }
+    }
+
     const auto now = std::chrono::steady_clock::now();
     std::size_t count = 0;
+    std::size_t paintCount = 0;
     {
         std::unique_lock lock(this->mutex_);
         for (const auto &[_, user] : this->twitchUsers_)
@@ -728,12 +1186,24 @@ bool CyexTvBadges::applyCatalog(const QByteArray &payload)
                     nextCatalog.emplace(oldIt->first, oldIt->second);
                 }
             }
+            if (now < user.paintPinnedUntil && !user.paintId.isEmpty() &&
+                !nextPaints.contains(user.paintId))
+            {
+                if (const auto oldIt = this->paintCatalog_.find(user.paintId);
+                    oldIt != this->paintCatalog_.end())
+                {
+                    nextPaints.emplace(oldIt->first, oldIt->second);
+                }
+            }
         }
         count = nextCatalog.size();
+        paintCount = nextPaints.size();
         this->catalog_.swap(nextCatalog);
+        this->paintCatalog_.swap(nextPaints);
     }
 
-    qCDebug(chatterinoApp) << "[CyexTV] Loaded" << count << "catalog badges";
+    qCDebug(chatterinoApp) << "[CyexTV] Loaded" << count << "badges and"
+                           << paintCount << "paints";
     return true;
 }
 
@@ -765,11 +1235,13 @@ void CyexTvBadges::reload(const std::function<void(bool)> &onDone)
         {
             user.fetchedAt = expired;
             user.pinnedUntil = {};
+            user.paintPinnedUntil = {};
         }
         for (auto &[_, user] : this->kickUsers_)
         {
             user.fetchedAt = expired;
             user.pinnedUntil = {};
+            user.paintPinnedUntil = {};
         }
     }
     this->load(onDone);
@@ -827,6 +1299,10 @@ void CyexTvBadges::load(const std::function<void(bool)> &onDone)
             }
 
             WindowManager::notifyBadgesUpdated();
+            if (auto *windows = getApp()->getWindows())
+            {
+                windows->invalidateChannelViewBuffers();
+            }
             this->finishCatalogCallbacks(true);
         })
         .onError([this](const NetworkResult &result) {

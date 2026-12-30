@@ -39,6 +39,7 @@
 #include "providers/flosschat/FlossChatBadges.hpp"
 #include "providers/thisge/ThisgeBadges.hpp"
 #include "providers/twir/TwirBadges.hpp"
+#include "providers/previews/PreviewsBadges.hpp"
 #include "providers/turtegbot/TurtegBotBadges.hpp"
 #include "providers/uchat/UChatBadges.hpp"
 #include "providers/wydios/WydiosBadges.hpp"
@@ -515,6 +516,10 @@ void reloadBadgeProviders(const ChannelPtr &channel)
     if (settings->showBadgesTwir)
     {
         app->getTwirBadges()->reload(report("Twir badges"));
+    }
+    if (settings->showBadgesPreviews)
+    {
+        app->getPreviewsBadges()->reload(report("Previews badges"));
     }
     if (settings->showBadgesWydios)
     {

@@ -72,6 +72,7 @@
 #include "providers/flosschat/FlossChatBadges.hpp"
 #include "providers/thisge/ThisgeBadges.hpp"
 #include "providers/twir/TwirBadges.hpp"
+#include "providers/previews/PreviewsBadges.hpp"
 #include "providers/turtegbot/TurtegBotBadges.hpp"
 #include "providers/uchat/UChatBadges.hpp"
 #include "providers/twitch/UserColor.hpp"
@@ -1792,6 +1793,8 @@ void MessageBuilder::refreshThirdPartyBadges(Message &message,
     builder.appendBetterinoBadges(message.userID);
     builder.appendPolandBotBadges(message.userID);
     builder.appendUChatBadges(message.userID);
+    getApp()->getCyexTvBadges()->registerUser(message.userID,
+                                              message.loginName, false);
     builder.appendCyexTvBadges(message.userID);
     builder.appendCyexDeckBadges(message.userID);
     builder.appendChattyBadges(message.userID, message.loginName);
@@ -1799,6 +1802,7 @@ void MessageBuilder::refreshThirdPartyBadges(Message &message,
     builder.appendFlossChatBadges(message.userID);
     builder.appendThisgeBadges(message.loginName);
     builder.appendTwirBadges(message.userID);
+    builder.appendPreviewsBadges(message.loginName);
     builder.appendSevenOverlayBadges(message.userID);
     builder.appendBChatBadges(message.userID);
     builder.appendWydiosBadges(message.userID);
@@ -2731,6 +2735,8 @@ std::pair<MessagePtrMut, HighlightAlert> MessageBuilder::makeIrcMessage(
         builder.appendBetterinoBadges(userID);
         builder.appendPolandBotBadges(userID);
         builder.appendUChatBadges(userID);
+        getApp()->getCyexTvBadges()->registerUser(userID, builder->loginName,
+                                                  false);
         builder.appendCyexTvBadges(userID);
         builder.appendCyexDeckBadges(userID);
         builder.appendChattyBadges(userID, builder->loginName);
@@ -2738,6 +2744,7 @@ std::pair<MessagePtrMut, HighlightAlert> MessageBuilder::makeIrcMessage(
         builder.appendFlossChatBadges(userID);
         builder.appendThisgeBadges(builder->loginName);
         builder.appendTwirBadges(userID);
+        builder.appendPreviewsBadges(builder->loginName);
         builder.appendSevenOverlayBadges(userID);
         builder.appendBChatBadges(userID);
         builder.appendWydiosBadges(userID);
@@ -4536,6 +4543,21 @@ void MessageBuilder::appendTwirBadges(const QString &userID)
     }
 }
 
+void MessageBuilder::appendPreviewsBadges(const QString &loginName)
+{
+    if (!getSettings()->showBadgesPreviews)
+    {
+        return;
+    }
+    if (auto badge = getApp()->getPreviewsBadges()->getBadge(loginName))
+    {
+        auto *el =
+            this->emplace<BadgeElement>(*badge, MessageElementFlag::BadgeExtra);
+        el->setCustomBadgeKind(CustomBadgeKind::Previews);
+        this->message().externalBadges.emplace_back((*badge)->name.string);
+    }
+}
+
 void MessageBuilder::appendCyexTvBadges(const QString &userID)
 {
     if (!getSettings()->showBadgesCyexTv)
@@ -5034,6 +5056,7 @@ MessagePtr MessageBuilder::makeSelfBadgePreviewMessage(
     builder.appendBetterinoBadges(userId);
     builder.appendPolandBotBadges(userId);
     builder.appendUChatBadges(userId);
+    getApp()->getCyexTvBadges()->registerUser(userId, loginName, false);
     builder.appendCyexTvBadges(userId);
     builder.appendCyexDeckBadges(userId);
     builder.appendChattyBadges(userId, loginName);
@@ -5041,6 +5064,7 @@ MessagePtr MessageBuilder::makeSelfBadgePreviewMessage(
     builder.appendFlossChatBadges(userId);
     builder.appendThisgeBadges(loginName);
     builder.appendTwirBadges(userId);
+    builder.appendPreviewsBadges(loginName);
     builder.appendSevenOverlayBadges(userId);
     builder.appendBChatBadges(userId);
     builder.appendWydiosBadges(userId);

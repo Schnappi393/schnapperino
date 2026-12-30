@@ -22,6 +22,7 @@
 #include "providers/seventv/SeventvPersonalEmotes.hpp"
 #include "providers/twitch/TwitchBadge.hpp"
 #include "providers/cyex/CyexTvBadges.hpp"
+#include "providers/previews/PreviewsBadges.hpp"
 #include "providers/uchat/UChatBadges.hpp"
 #include "singletons/Resources.hpp"
 #include "singletons/Settings.hpp"
@@ -463,6 +464,8 @@ void appendKickUChatBadges(KickMessageBuilder &builder)
 
 void appendKickCyexTvBadges(KickMessageBuilder &builder)
 {
+    getApp()->getCyexTvBadges()->registerUser(
+        QString::number(builder.senderID), builder->loginName, true);
     if (!getSettings()->showBadgesCyexTv)
     {
         return;
@@ -472,6 +475,22 @@ void appendKickCyexTvBadges(KickMessageBuilder &builder)
         auto *el = builder.emplace<BadgeElement>(
             *badge, MessageElementFlag::BadgeExtra);
         el->setCustomBadgeKind(CustomBadgeKind::CyexTv);
+        builder->externalBadges.emplace_back((*badge)->name.string);
+    }
+}
+
+void appendKickPreviewsBadges(KickMessageBuilder &builder)
+{
+    if (!getSettings()->showBadgesPreviews)
+    {
+        return;
+    }
+    if (auto badge =
+            getApp()->getPreviewsBadges()->getKickBadge(builder->loginName))
+    {
+        auto *el = builder.emplace<BadgeElement>(
+            *badge, MessageElementFlag::BadgeExtra);
+        el->setCustomBadgeKind(CustomBadgeKind::Previews);
         builder->externalBadges.emplace_back((*badge)->name.string);
     }
 }
@@ -603,6 +622,7 @@ std::pair<MessagePtrMut, HighlightAlert> KickMessageBuilder::makeChatMessage(
     appendChatterinoBadge(builder);
     appendKickUChatBadges(builder);
     appendKickCyexTvBadges(builder);
+    appendKickPreviewsBadges(builder);
     appendSeventvBadge(builder);
 
     builder.appendUsername(identity);

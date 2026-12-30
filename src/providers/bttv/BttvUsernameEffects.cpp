@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "providers/bttv/BttvUsernameEffects.hpp"
+#include "providers/cyex/CyexTvBadges.hpp"
 
 #include "Application.hpp"
 #include "common/network/NetworkRequest.hpp"
@@ -730,14 +731,37 @@ std::shared_ptr<Paint> usernamePaint(const QString &userName, bool kick,
                                      const QString &channel)
 {
     const auto source = getSettings()->usernamePaintSource.getEnum();
+    if (source == UsernamePaintSource::Off)
+    {
+        return nullptr;
+    }
+
     const bool jiltv = !kick && getSettings()->enableJiltv;
     const auto jiltvPaint = [&] {
         return Jiltv::instance().paint(userName, channel);
     };
+    const auto cyexPaint = [&]() -> std::shared_ptr<Paint> {
+        if (auto *cyex = getApp()->getCyexTvBadges())
+        {
+            return cyex->getPaint(userName, kick);
+        }
+        return nullptr;
+    };
 
-    // Automatic draws a JilTV paint before a 7TV or BetterTTV one
+    // Selecting cyex.tv prioritizes cyex.tv paints while still falling back to
+    // the other paint providers when a user doesn't have a cyex.tv paint.
+    if (source == UsernamePaintSource::CyexTV)
+    {
+        if (auto paint = cyexPaint())
+        {
+            return paint;
+        }
+    }
+
+    // Automatic (and cyex.tv fallback) draws a JilTV paint before 7TV/BTTV.
     const bool jiltvBefore = source == UsernamePaintSource::JilTV ||
-                             source == UsernamePaintSource::Automatic;
+                             source == UsernamePaintSource::Automatic ||
+                             source == UsernamePaintSource::CyexTV;
     if (jiltv && jiltvBefore)
     {
         if (auto paint = jiltvPaint())
@@ -751,7 +775,8 @@ std::shared_ptr<Paint> usernamePaint(const QString &userName, bool kick,
     }
 
     if (source == UsernamePaintSource::SevenTV ||
-        source == UsernamePaintSource::Automatic)
+        source == UsernamePaintSource::Automatic ||
+        source == UsernamePaintSource::CyexTV)
     {
         auto paint = getApp()->getSeventvPaints()->getPaint(userName, kick);
         if (paint)
@@ -760,9 +785,17 @@ std::shared_ptr<Paint> usernamePaint(const QString &userName, bool kick,
         }
     }
     if (!kick && (source == UsernamePaintSource::BetterTTV ||
-                  source == UsernamePaintSource::Automatic))
+                  source == UsernamePaintSource::Automatic ||
+                  source == UsernamePaintSource::CyexTV))
     {
         if (auto paint = BttvUsernameEffects::instance().getPaint(userName))
+        {
+            return paint;
+        }
+    }
+    if (source == UsernamePaintSource::Automatic)
+    {
+        if (auto paint = cyexPaint())
         {
             return paint;
         }

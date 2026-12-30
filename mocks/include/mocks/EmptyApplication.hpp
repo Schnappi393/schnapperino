@@ -308,6 +308,12 @@ public:
         return nullptr;
     }
 
+    PreviewsBadges *getPreviewsBadges() override
+    {
+        assert(!"getPreviewsBadges was called without being initialized");
+        return nullptr;
+    }
+
     StreamNookBadges *getStreamNookBadges() override
     {
         assert(!"getStreamNookBadges was called without being initialized");

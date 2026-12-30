@@ -25,6 +25,7 @@
 #include "messages/MessageBuilder.hpp"
 #include "messages/MessageElement.hpp"
 #include "providers/bttv/BttvUsernameEffects.hpp"
+#include "providers/cyex/CyexTvBadges.hpp"
 #include "providers/IvrApi.hpp"
 #include "providers/jiltv/Jiltv.hpp"
 #include "providers/jiltv/JiltvAssetLoader.hpp"
@@ -7221,13 +7222,23 @@ void UserInfoPopup::refreshSeventvPaint()
         return;
     }
 
+    if (!this->isTikTok_ && !this->userId_.isEmpty() &&
+        !this->userName_.isEmpty())
+    {
+        if (auto *cyex = getApp()->getCyexTvBadges())
+        {
+            cyex->registerUser(this->userId_, this->userName_, this->isKick_);
+        }
+    }
+
     auto paint = this->isTikTok_
                      ? nullptr
                      : usernamePaint(this->userName_.toLower(), this->isKick_);
     const auto source = getSettings()->usernamePaintSource.getEnum();
     if (!paint && !this->isTikTok_ &&
         (source == UsernamePaintSource::SevenTV ||
-         source == UsernamePaintSource::Automatic))
+         source == UsernamePaintSource::Automatic ||
+         source == UsernamePaintSource::CyexTV))
     {
         // A hidden 7TV paint, so it can be unhidden from here
         paint = getApp()->getSeventvPaints()->getPaint(
