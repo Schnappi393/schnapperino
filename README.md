@@ -129,7 +129,7 @@ Additional documentation for the underlying Chatterino codebase is available thr
 
 ### Releasing
 
-Push a tag like `v1.1`, or start the [Build workflow](.github/workflows/build.yml) by hand with a version. Both build the Linux and Windows files and publish the release. The notes come from `.github/release-notes/<tag>.md` if there is one, otherwise from the commits.
+Push a tag like `v1.1` (`git tag v1.1 && git push origin main v1.1`), or start the [Build workflow](.github/workflows/build.yml) by hand with a version. Both build the Linux and Windows files and publish the release. The version shown in the app is that tag. The notes come from `.github/release-notes/<tag>.md` if there is one, otherwise from the commits.
 
 Installed versions find an update by comparing commits, so never rewrite the history of `main` after a release. Changes from JilChat Chatterino are merged, not rebased:
 

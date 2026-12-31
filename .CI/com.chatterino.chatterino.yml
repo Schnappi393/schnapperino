@@ -182,6 +182,13 @@ modules:
       - type: dir
         path: ..
     post-install:
+      # The version Flatpak and software centers show
+      - >-
+        version="$(git describe --tags --abbrev=0 --match 'v[1-9]*')";
+        [ -z "$version" ] || sed -i -E
+        -e "s|<release version=\"[^\"]*\" date=\"[^\"]*\">|<release version=\"${version#v}\" date=\"$(git log -1 --format=%cs)\">|"
+        -e "s|/releases/tag/v[^<]*|/releases/tag/$version|"
+        ./resources/com.chatterino.chatterino.appdata.xml
       - install -Dm644 ./resources/icon-256.png /app/share/icons/hicolor/256x256/apps/io.github.schnappi393.schnapperino.png
       - install -Dm644 ./resources/licenses/ffmpeg-source.txt /app/bin/support/media/licenses/ffmpeg/ffmpeg-source.txt
       - install -Dm755 ./resources/com.chatterino.chatterino.appdata.xml /app/share/metainfo/io.github.schnappi393.schnapperino.metainfo.xml

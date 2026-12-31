@@ -45,7 +45,7 @@ jobs:
 
       # The updater compares releases by the commit a build was made from
       - name: Verify the build knows its commit
-        run: python .CI/check-embedded-commit.py build/Chatterino2/Schnapperino.exe "$env:GITHUB_SHA"
+        run: python .CI/check-embedded-commit.py build/Chatterino2/Schnapperino.exe "$env:GITHUB_SHA" "$env:RELEASE_VERSION"
 
       - name: Enable Developer Command Prompt
         uses: Chatterino/msvc-dev-cmd@24444121cb2805a7adbd23d0f4455d0916af896b # v2.0.7
@@ -94,9 +94,8 @@ jobs:
 
           # The version in the file details Windows shows (Properties > Details).
           # Programs without them look more suspicious to antivirus apps.
-          $cmakeLists = Get-Content (Join-Path $root 'CMakeLists.txt') -Raw
-          if ($cmakeLists -notmatch 'project\(chatterino\s+VERSION\s+([0-9.]+)') { Write-Error 'The version in CMakeLists.txt was not found.'; exit 1 }
-          $version = $Matches[1]
+          $version = '0.0'
+          if ($Env:RELEASE_VERSION) { $version = $Env:RELEASE_VERSION.TrimStart('v') }
           function Write-FileDetails([string]$path, [string]$title) {
               $year = (Get-Date).Year
               Set-Content $path -Encoding UTF8 -Value @"

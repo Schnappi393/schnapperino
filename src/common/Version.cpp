@@ -22,7 +22,9 @@ Version::Version()
     , dateOfBuild_(QStringLiteral(CHATTERINO_CMAKE_GEN_DATE))
     , isNightly_(CHATTERINO_NIGHTLY_BUILD == 1)
 {
-    this->fullVersion_ = "Schnapperino v." + this->version_;
+    // The release people know, not the version of the Chatterino code
+    // underneath, which version() is
+    this->fullVersion_ = QStringLiteral("Schnapperino " SCHNAPPERINO_VERSION);
 
 #ifndef NDEBUG
     this->fullVersion_ += " DEBUG";

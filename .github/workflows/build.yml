@@ -38,6 +38,7 @@ env:
   CONAN_VERSION: 2.28.1
   C2_APP_EXECUTABLE: Schnapperino
   C2_APP_BUNDLE: Schnapperino.app
+  C2_RELEASE_VERSION: ${{ case(startsWith(github.ref, 'refs/tags/v'), github.ref_name, inputs.version) }}
 
 # The token of a run only reads the repository, unless a job asks for more
 permissions:
@@ -71,6 +72,13 @@ jobs:
           submodules: recursive
           fetch-depth: 0 # allows for tags access
           persist-credentials: false
+
+      # Started by hand with a version: the release makes the tag at the very
+      # end, but the program takes its version from it
+      - name: Tag the version for this build
+        if: inputs.version != ''
+        shell: bash
+        run: git -c safe.directory='*' tag "$C2_RELEASE_VERSION"
 
       - name: Install system dependencies
         # Ubuntu's mirrors sometimes answer 503 or drop connections for a few
@@ -177,7 +185,7 @@ jobs:
             -DFORCE_LUA_DEFINITIONS_GENERATION=${{matrix.os != 'ubuntu-20.04' && 'On' || 'Off'}} \
             ..
           cmake --build . -j"$(nproc)"
-          python3 ../.CI/check-embedded-commit.py bin/Schnapperino "$(git rev-parse HEAD)"
+          python3 ../.CI/check-embedded-commit.py bin/Schnapperino "$(git rev-parse HEAD)" "$C2_RELEASE_VERSION"
 
       - name: Package - AppImage (Ubuntu)
         if: matrix.build-appimage
@@ -218,6 +226,13 @@ jobs:
           submodules: recursive
           fetch-depth: 0 # tag access
           persist-credentials: false
+
+      # Started by hand with a version: the release makes the tag at the very
+      # end, but the program takes its version from it
+      - name: Tag the version for this build
+        if: inputs.version != ''
+        shell: bash
+        run: git -c safe.directory='*' tag "$C2_RELEASE_VERSION"
       - uses: flatpak/flatpak-github-actions/flatpak-builder@79327416609af08178ad73b352877e51450790b3 # v6.8
         with:
           bundle: schnapperino.flatpak
@@ -238,7 +253,7 @@ jobs:
           # One that doesn't know its commit would never find an update.
           ref="$(ostree --repo="$verify_repo" refs | grep '^app/io.github.schnappi393.schnapperino/')"
           ostree --repo="$verify_repo" checkout -U --subpath=/files/bin "$ref" "$verify_repo/checked"
-          python3 .CI/check-embedded-commit.py "$verify_repo/checked/Schnapperino" "$GITHUB_SHA"
+          python3 .CI/check-embedded-commit.py "$verify_repo/checked/Schnapperino" "$GITHUB_SHA" "$C2_RELEASE_VERSION"
 
   # MARK: Main build
   build:
@@ -268,6 +283,13 @@ jobs:
           submodules: recursive
           fetch-depth: 0 # allows for tags access
           persist-credentials: false
+
+      # Started by hand with a version: the release makes the tag at the very
+      # end, but the program takes its version from it
+      - name: Tag the version for this build
+        if: inputs.version != ''
+        shell: bash
+        run: git -c safe.directory='*' tag "$C2_RELEASE_VERSION"
 
       - name: Determine build type
         id: build-type
