@@ -1,60 +1,77 @@
-# JilChat Desktop
+<p align="center">
+  <img src="resources/icon.svg" width="112" alt="Schnapperino icon">
+</p>
 
-[![Download](https://img.shields.io/badge/Download-JilChat-6366f1?style=flat-square)](https://jiltv.app/)
-[![Rust](https://img.shields.io/badge/Rust-Native_Engine-black?style=flat-square&logo=rust)](https://www.rust-lang.org/)
-[![JilTV](https://img.shields.io/badge/JilTV-Integration-8b5cf6?style=flat-square)](https://jiltv.app/)
+# Schnapperino
 
-JilChat Desktop is a Twitch chat client based on Chatterino, featuring a native Rust engine, GPU-accelerated chat rendering, and integrated support for JilTV.
+Schnapperino is a Twitch chat client based on [JilChat Chatterino](https://github.com/Jilence/jilchat-chatterino), which in turn is based on [Chatterino](https://github.com/Chatterino/chatterino2). It keeps everything JilChat Chatterino has and adds many more badge providers and the username paints of cyex.tv.
 
-The project extends Chatterino with its own features, performance improvements, and selected functionality from other community-maintained forks.
+**[Download the latest release](https://github.com/Schnappi393/schnapperino/releases/latest)**
 
-## Features
+## What Schnapperino adds
 
-- Native Rust engine for chat processing
-- GPU-accelerated chat rendering using wgpu
-- JilTV emotes, paints, and badges
-- JilChat badges
-- 7TV name paints and personal emotes
-- Animated profile avatars
-- High-resolution emotes (4x)
-- Additional features from community-maintained Chatterino forks
+### Badges
 
-## Architecture
+| Provider | Twitch | Kick | Pick your badge in the app |
+| --- | :---: | :---: | :---: |
+| Satorino | ✓ | | ✓ |
+| Moddex | ✓ | | ✓ |
+| Betterino, with frame overlays | ✓ | | ✓ |
+| Poland_BOT | ✓ | | |
+| UChat | ✓ | ✓ | |
+| Cyex TV | ✓ | ✓ | ✓ |
+| Cyex Deck | ✓ | | ✓ |
+| Chatty | ✓ | | |
+| TurtegBot | ✓ | | ✓ |
+| FlossChat | ✓ | | |
+| Thisge | ✓ | | ✓ |
+| Twir | ✓ | | |
+| Previews | ✓ | ✓ | |
 
-JilChat Desktop extends the existing C++ and Qt codebase with two native Rust components.
+Wydios badges, which JilChat Chatterino shows already, can be picked in the app too. Every provider has its own switch in the settings, and the order of the badges can be changed.
 
-### jiltv-core
+### cyex.tv username paints
 
-The core engine handles chat message parsing and emote indexing.
+Shown in chat, tooltips, usercards and the channel header. Which paints are used is set in Settings → Advanced → Miscellaneous → Username paints. Your own paint is picked in the Cyex Paint tab of the Select Badge window.
 
-- Zero-copy IRC parsing
-- SIMD-accelerated parsing
-- Optimized emote lookup
-- Integrated into the chat message processing pipeline
+## Install
 
-### jiltv-render
+All files are on the [release page](https://github.com/Schnappi393/schnapperino/releases/latest). Each of these versions updates itself from inside the app.
 
-The rendering engine is built on [wgpu](https://github.com/gfx-rs/wgpu) and provides hardware-accelerated chat rendering.
+### Linux: Flatpak
 
-Supported graphics backends:
+Download `schnapperino.flatpak`, then:
 
-- DirectX 12
-- Vulkan
-- Metal
+```sh
+flatpak install --user schnapperino.flatpak
+flatpak run io.github.schnappi393.schnapperino
+```
 
-Both Rust components are integrated into the CMake build system and compiled automatically when Cargo is available.
+It needs the KDE runtime from [Flathub](https://flathub.org/setup), which Flatpak installs along with it.
 
-## Downloads
+### Linux: AppImage
 
-The latest JilChat Desktop builds are available at [jiltv.app](https://jiltv.app/).
+Download `Schnapperino-x86_64.AppImage`, then:
 
-Navigate to the **Get JilTV** section and select your operating system.
+```sh
+chmod +x Schnapperino-x86_64.AppImage
+./Schnapperino-x86_64.AppImage
+```
 
-### Windows
+### Windows (x64): setup
 
-Download and run the `.exe` installer.
+Download and run `Schnapperino-x86-64.Installer.exe`.
 
-If required, install the [Microsoft Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe).
+### Windows (x64): portable
+
+Unpack `Schnapperino-x86-64.Portable.zip` into a folder of your choice and start `Schnapperino.exe`. Its settings stay in that folder.
+
+> [!NOTE]
+> The Windows files aren't signed, so SmartScreen may warn when you first start them. Choose **More info**, then **Run anyway**. To check a download, compare it with `sha256-checksums.txt` on the release page.
+
+### Your existing settings
+
+Except for the portable version, Schnapperino uses the same settings folder as Chatterino and JilChat Chatterino: `~/.local/share/chatterino` on Linux, `%APPDATA%\Chatterino2` on Windows. Logins, tabs and settings carry over. Don't run two of these programs at the same time, or one may overwrite the settings of the other.
 
 ## Building
 
@@ -63,7 +80,7 @@ In addition to the existing Chatterino build dependencies, building the native e
 Clone the repository with its required submodules:
 
 ```sh
-git clone --recurse-submodules <repository-url>
+git clone --recurse-submodules https://github.com/Schnappi393/schnapperino.git
 ```
 
 For existing clones, initialize and update the submodules:
@@ -108,30 +125,35 @@ Additional documentation for the underlying Chatterino codebase is available thr
 - [Contribution Guidelines](https://wiki.chatterino.com/Contributing%20for%20Developers/)
 - [Doxygen Documentation](https://doxygen.chatterino.com)
 
-## Related Projects
+### Releasing
 
-| Project | Description |
-| --- | --- |
-| [JilTV](https://jiltv.app/) | Emote and chat customization platform |
-| [JilChat](https://jil.chat/) | Mobile chat client for iOS and Android |
+Push a tag like `v1.1`, or start the [Build workflow](.github/workflows/build.yml) by hand with a version. Both build the Linux and Windows files and publish the release. The notes come from `.github/release-notes/<tag>.md` if there is one, otherwise from the commits.
+
+Installed versions find an update by comparing commits, so never rewrite the history of `main` after a release. Changes from JilChat Chatterino are merged, not rebased:
+
+```sh
+git fetch upstream
+git merge upstream/main
+```
 
 ## Issues
 
-Please report bugs, crashes, and feature requests through the issue tracker of this repository.
+Please report bugs and feature requests in the [issue tracker](https://github.com/Schnappi393/schnapperino/issues) of this repository, not to JilChat or Chatterino.
 
-## Acknowledgements
+## Credits
 
-JilChat Desktop is based on [Chatterino 2](https://github.com/Chatterino/chatterino2) and [Chatterino7](https://github.com/SevenTV/chatterino7), with additional contributions and features originating from the following projects:
+Schnapperino is based on [JilChat Chatterino](https://github.com/Jilence/jilchat-chatterino) by Jilence and [Chatterino 2](https://github.com/Chatterino/chatterino2) by its contributors. Through JilChat Chatterino it also contains work from:
 
+- [Chatterino7](https://github.com/SevenTV/chatterino7)
 - [Technorino](https://github.com/2547techno/technorino)
 - [chatterino7 by itzAlex](https://github.com/itzAlex/chatterino7)
 - [Moltorino7](https://github.com/EEVA-inc/Moltorino7)
 - [Leafyrino](https://leafyrino.leafyzito.dev/)
 
-JilChat Desktop is independently maintained and is not affiliated with Chatterino or 7TV.
+It is an independent project and not affiliated with JilChat, Chatterino, 7TV or any of the badge providers.
 
 ## License
 
-The original Chatterino codebase and third-party contributions remain subject to their respective licenses.
+Schnapperino is licensed under the [MIT license](LICENSE), like Chatterino. Third-party parts keep their own licenses, see [LICENSES](LICENSES) and [resources/licenses](resources/licenses).
 
 `jiltv-core` and `jiltv-render` are Copyright © 2026 [JilTV](https://jiltv.app/) and licensed under the Apache License 2.0.
