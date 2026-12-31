@@ -174,3 +174,6 @@ docs/performance/
 benchmarks/baseline/
 benchmarks/universal/
 tools/perf/
+
+# machine-specific Flatpak manifest, kept local only
+.CI/com.chatterino.chatterino.local.yml
