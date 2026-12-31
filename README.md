@@ -71,7 +71,9 @@ Unpack `Schnapperino-x86-64.Portable.zip` into a folder of your choice and start
 
 ### Your existing settings
 
-Except for the portable version, Schnapperino uses the same settings folder as Chatterino and JilChat Chatterino: `~/.local/share/chatterino` on Linux, `%APPDATA%\Chatterino2` on Windows. Logins, tabs and settings carry over. Don't run two of these programs at the same time, or one may overwrite the settings of the other.
+Except for the portable version, Schnapperino uses the same settings folder as Chatterino and JilChat Chatterino: `~/.local/share/chatterino` on Linux, `%APPDATA%\Chatterino2` on Windows. Settings, tabs and the Twitch and Kick logins carry over. Don't run two of these programs at the same time, or one may overwrite the settings of the other.
+
+Coming from the JilChat Chatterino Flatpak, log in once more to JilTV, TikTok and the providers in the Select Badge window. Flatpak keeps those logins in a keyring that only the app that saved them can open.
 
 ## Building
 
