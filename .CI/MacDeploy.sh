@@ -4,7 +4,7 @@
 
 set -eo pipefail
 
-_app_bundle="${APP_BUNDLE_PATH:-JilChatChatterino.app}"
+_app_bundle="${APP_BUNDLE_PATH:-Schnapperino.app}"
 
 if [ -d "bin/${_app_bundle}" ] && [ ! -d "${_app_bundle}" ]; then
     >&2 echo "Moving bin/${_app_bundle} down one directory"
@@ -12,9 +12,9 @@ if [ -d "bin/${_app_bundle}" ] && [ ! -d "${_app_bundle}" ]; then
 elif [ -d bin/chatterino.app ] && [ ! -d "${_app_bundle}" ]; then
     >&2 echo "Moving legacy bin/chatterino.app to ${_app_bundle}"
     mv bin/chatterino.app "${_app_bundle}"
-elif [ -d bin/JilChatChatterino.app ] && [ ! -d "${_app_bundle}" ]; then
-    >&2 echo "Moving bin/JilChatChatterino.app to ${_app_bundle}"
-    mv bin/JilChatChatterino.app "${_app_bundle}"
+elif [ -d bin/Schnapperino.app ] && [ ! -d "${_app_bundle}" ]; then
+    >&2 echo "Moving bin/Schnapperino.app to ${_app_bundle}"
+    mv bin/Schnapperino.app "${_app_bundle}"
 fi
 
 if [ ! -d "${_app_bundle}" ]; then

@@ -1,7 +1,7 @@
 $taskRoot = Split-Path $PSScriptRoot -Parent
-$taskExe = Join-Path $taskRoot 'build-canvas/bin/JilChatChatterino.exe'
+$taskExe = Join-Path $taskRoot 'build-canvas/bin/Schnapperino.exe'
 if (-not (Test-Path -LiteralPath $taskExe)) { throw 'Build the Canvas dev version first.' }
-$taskRunning = Get-Process JilChatChatterino -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $taskExe }
+$taskRunning = Get-Process Schnapperino -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $taskExe }
 if ($taskRunning) { Write-Output 'Dev is already running.'; return }
 $taskPreviousEnable = $env:JILCHAT_ENABLE_CANVAS
 $taskPreviousDisable = $env:JILCHAT_DISABLE_CANVAS

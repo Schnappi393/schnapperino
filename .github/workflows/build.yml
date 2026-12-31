@@ -2,17 +2,20 @@
 name: Build
 
 on:
-  # Not on a push to main: there the Build is started by hand ("Run workflow").
-  # Such a run on main is followed by "Create installer", which makes the
-  # installers and a draft release.
+  # A pushed tag like v1.1 builds everything and publishes the release of that
+  # name. Started by hand ("Run workflow") with a version it does the same and
+  # makes the tag itself; without one the result is a draft release to try.
   push:
-    branches:
-      - leafyrino
-      - "bugfix-release/**"
-      - "release/*"
+    tags:
+      - "v*"
   pull_request:
   workflow_dispatch:
     inputs:
+      version:
+        description: "Version to publish, e.g. v1.1 (empty: draft release)"
+        required: false
+        type: string
+        default: ""
       buildType:
         description: "Build type"
         required: true
@@ -29,12 +32,12 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  C2_ENABLE_LTO: ${{ github.ref == 'refs/heads/leafyrino' || startsWith(github.ref, 'refs/heads/bugfix-release') || startsWith(github.ref, 'refs/heads/release/')}}
+  C2_ENABLE_LTO: ${{ startsWith(github.ref, 'refs/tags/v') }}
   CHATTERINO_REQUIRE_CLEAN_GIT: On
-  CHATTERINO_BUILD_TYPE: ${{ case(inputs.buildType != '', inputs.buildType, 'auto') }}
+  CHATTERINO_BUILD_TYPE: ${{ case(startsWith(github.ref, 'refs/tags/v') || inputs.version != '', 'stable', inputs.buildType != '', inputs.buildType, 'auto') }}
   CONAN_VERSION: 2.28.1
-  C2_APP_EXECUTABLE: JilChatChatterino
-  C2_APP_BUNDLE: JilChatChatterino.app
+  C2_APP_EXECUTABLE: Schnapperino
+  C2_APP_BUNDLE: Schnapperino.app
 
 # The token of a run only reads the repository, unless a job asks for more
 permissions:
@@ -54,23 +57,8 @@ jobs:
             skip-artifact: false
             skip-crashpad: false
             build-appimage: true
-            build-deb: true
-            plugins: true
-          - os: ubuntu-24.04
-            qt-version: 6.9.3
-            force-lto: false
-            skip-artifact: false
-            skip-crashpad: false
-            build-appimage: false
-            build-deb: true
-            plugins: true
-          - os: ubuntu-26.04
-            qt-version: 6.9.3
-            force-lto: false
-            skip-artifact: false
-            skip-crashpad: false
-            build-appimage: false
-            build-deb: true
+            # .deb packages aren't released
+            build-deb: false
             plugins: true
     env:
       C2_ENABLE_LTO: ${{ matrix.force-lto }}
@@ -189,6 +177,7 @@ jobs:
             -DFORCE_LUA_DEFINITIONS_GENERATION=${{matrix.os != 'ubuntu-20.04' && 'On' || 'Off'}} \
             ..
           cmake --build . -j"$(nproc)"
+          python3 ../.CI/check-embedded-commit.py bin/Schnapperino "$(git rev-parse HEAD)"
 
       - name: Package - AppImage (Ubuntu)
         if: matrix.build-appimage
@@ -200,8 +189,8 @@ jobs:
         if: matrix.build-appimage
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: JilChatChatterino-x86_64-Qt-${{ matrix.qt-version }}.AppImage
-          path: build/JilChatChatterino-x86_64.AppImage
+          name: Schnapperino-x86_64-Qt-${{ matrix.qt-version }}.AppImage
+          path: build/Schnapperino-x86_64.AppImage
 
       - name: Package - .deb (Ubuntu)
         if: matrix.build-deb
@@ -220,7 +209,8 @@ jobs:
   build-flatpak:
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/flathub-infra/flatpak-github-actions:kde-6.10
+      # the same version as runtime-version in the manifest
+      image: ghcr.io/flathub-infra/flatpak-github-actions:kde-6.11
       options: --privileged
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -230,7 +220,7 @@ jobs:
           persist-credentials: false
       - uses: flatpak/flatpak-github-actions/flatpak-builder@79327416609af08178ad73b352877e51450790b3 # v6.8
         with:
-          bundle: jilchat-chatterino.flatpak
+          bundle: schnapperino.flatpak
           manifest-path: .CI/com.chatterino.chatterino.yml
           cache-key: flatpak-builder-${{ github.sha }}
 
@@ -239,11 +229,16 @@ jobs:
       # bundle with an oversized delta part from reaching a release.
       - name: Verify Flatpak bundle is installable
         run: |
-          test "$(stat -c %s jilchat-chatterino.flatpak)" -lt 536870912
+          test "$(stat -c %s schnapperino.flatpak)" -lt 536870912
           verify_repo="$(mktemp -d)"
           ostree init --repo="$verify_repo" --mode=archive
-          flatpak build-import-bundle "$verify_repo" jilchat-chatterino.flatpak
+          flatpak build-import-bundle "$verify_repo" schnapperino.flatpak
           ostree --repo="$verify_repo" fsck
+          # The updater compares releases by the commit a build was made from.
+          # One that doesn't know its commit would never find an update.
+          ref="$(ostree --repo="$verify_repo" refs | grep '^app/io.github.schnappi393.schnapperino/')"
+          ostree --repo="$verify_repo" checkout -U --subpath=/files/bin "$ref" "$verify_repo/checked"
+          python3 .CI/check-embedded-commit.py "$verify_repo/checked/Schnapperino" "$GITHUB_SHA"
 
   # MARK: Main build
   build:
@@ -252,22 +247,9 @@ jobs:
     strategy:
       matrix:
         include:
-          # Windows
+          # Only Windows x64 is released, no Windows on ARM and no macOS
           - os: windows-latest
             qt-version: 6.12.0
-            force-lto: true
-            skip-artifact: false
-            skip-crashpad: false
-          # Windows on ARM
-          - os: windows-11-arm
-            qt-version: 6.12.0
-            force-lto: true
-            skip-artifact: false
-            skip-crashpad: false
-          # macOS (ARM)
-          - os: macos-latest
-            qt-version: 6.12.0
-            macosx-deployment-target: "13.0"
             force-lto: true
             skip-artifact: false
             skip-crashpad: false
@@ -478,7 +460,7 @@ jobs:
           ninja chatterino-crash-handler
           mkdir Chatterino2/crashpad
           cp bin/crashpad/crashpad-handler.exe Chatterino2/crashpad/crashpad-handler.exe
-          7z a bin/jilchat-chatterino-${{ env.C2_ARCH }}-Qt-${{ matrix.qt-version }}.pdb.7z bin/${{ env.C2_APP_EXECUTABLE }}.pdb
+          7z a bin/schnapperino-${{ env.C2_ARCH }}-Qt-${{ matrix.qt-version }}.pdb.7z bin/${{ env.C2_APP_EXECUTABLE }}.pdb
 
       - name: Prepare build dir (windows)
         if: startsWith(matrix.os, 'windows')
@@ -539,8 +521,8 @@ jobs:
         if: startsWith(matrix.os, 'windows') && !matrix.skip-artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: jilchat-chatterino-windows-${{ env.C2_ARCH }}-Qt-${{ matrix.qt-version }}-symbols.pdb.7z
-          path: build/bin/jilchat-chatterino-${{ env.C2_ARCH }}-Qt-${{ matrix.qt-version }}.pdb.7z
+          name: schnapperino-windows-${{ env.C2_ARCH }}-Qt-${{ matrix.qt-version }}-symbols.pdb.7z
+          path: build/bin/schnapperino-${{ env.C2_ARCH }}-Qt-${{ matrix.qt-version }}.pdb.7z
 
       # MARK: macOS
       - name: Install dependencies (MacOS)
@@ -653,69 +635,18 @@ jobs:
           path: build/chatterino-macos-Qt-${{ matrix.qt-version }}-universal.dmg
 
   # MARK: Create release
-  create-release:
+  # In the same run rather than as a second workflow after this one, so a tag
+  # is all it takes and the artifacts are right there
+  release:
     needs: [build-ubuntu, build-flatpak, build]
-    runs-on: ubuntu-latest
-    if: (github.event_name == 'push' && github.ref == 'refs/heads/leafyrino')
+    if: >-
+      startsWith(github.ref, 'refs/tags/v') ||
+      github.event_name == 'workflow_dispatch'
     permissions:
       contents: write # create release
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ case(github.event_name == 'pull_request', github.event.pull_request.head.sha, '') }} # checkout pull request HEAD if PR triggered this job
-          fetch-depth: 0 # allows for tags access
-          persist-credentials: true # Required to update the nightly-build tag.
-
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        name: Download artifacts
-        with:
-          path: release-artifacts/
-          merge-multiple: true
-
-      - name: Rename artifacts
-        run: |
-          ls -l
-          # Rename the macos build to indicate that it's for macOS 13.0 users
-          mv chatterino-macos-Qt-6.12.0-universal.dmg Chatterino-macOS-13.0-universal.dmg
-          # Rename Windows ARM64 to indicate that it's not well tested
-          mv chatterino-windows-arm-Qt-6.12.0.zip Experimental-ARM64-chatterino-windows-Qt-6.12.0.zip
-        working-directory: release-artifacts
-        shell: bash
-
-      - name: Setup Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12"
-
-      - name: Format changes
-        id: format-changes
-        run: |
-          delimiter=$(openssl rand -hex 32)
-          {
-            echo "changelog<<$delimiter"
-            python3 ./.CI/format-recent-changes.py --artifacts release-artifacts --include-installer
-            echo $delimiter
-          } >> "$GITHUB_OUTPUT"
-        shell: bash
-
-      - name: Create release
-        uses: ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd # v1.21.0
-        with:
-          replacesArtifacts: true
-          allowUpdates: true
-          artifactErrorsFailBuild: true
-          artifacts: "release-artifacts/*"
-          body: ${{ steps.format-changes.outputs.changelog }}
-          prerelease: true
-          name: Nightly Release
-          tag: nightly-build
-
-      - name: Update nightly-build tag
-        run: |
-          git tag -f nightly-build
-          git push -f origin nightly-build
-        shell: bash
+    uses: ./.github/workflows/create-installer.yml
+    with:
+      version: ${{ case(startsWith(github.ref, 'refs/tags/v'), github.ref_name, inputs.version) }}
 
   # MARK: Collect
   collect:

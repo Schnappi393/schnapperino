@@ -4,6 +4,8 @@ updates:
     directory: "/"
     schedule:
       interval: "daily"
+    # these updates come with the merges from upstream
+    open-pull-requests-limit: 0
     labels:
       - "ci"
     cooldown:
@@ -12,6 +14,8 @@ updates:
     directory: "/"
     schedule:
       interval: "daily"
+    # these updates come with the merges from upstream
+    open-pull-requests-limit: 0
     labels:
       - "ci"
       - "submodules"

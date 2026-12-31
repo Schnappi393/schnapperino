@@ -1,91 +1,51 @@
 name: Create installer
 
+# The last part of build.yml, which calls it with the artifacts of the same run:
+# makes the Windows setup and the portable package, then the release.
 on:
-  workflow_run:
-    workflows: ["Build"]
-    types: [completed]
-    branches: ["main"]
-  workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        description: "The release and its tag, e.g. v1.1. Empty: a draft release"
+        required: false
+        type: string
+        default: ""
 
 env:
   C2_PORTABLE_INSTALLER_VERSION: "v0.1.4"
   C2_PORTABLE_INSTALLER_SHA256_X64: "77bcbe8c0fb0e2e7c40c89a250816b3def14cb5d0144b98293d3224fe2b1a59b"
-  C2_PORTABLE_INSTALLER_SHA256_ARM64: "525491265bc879bb5e80a87bda39c850f91fb96b691a1aa72d34553ead7d7cd2"
-  RELEASE_NIGHTLY_INSTALLER: "OFF"
+  RELEASE_VERSION: ${{ inputs.version }}
+
 permissions:
   contents: read
-  actions: read
 
 jobs:
   create-installer:
     runs-on: ${{ matrix.os }}
-    # Only for a Build somebody started by hand on main of this repository.
-    # A pull request whose branch happens to be called main doesn't count.
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'workflow_dispatch' &&
-      github.event.workflow_run.head_repository.full_name == github.repository)
     strategy:
       matrix:
         qt-version: ["6.12.0"]
-        os: [windows-latest, windows-11-arm]
+        os: [windows-latest]
     env:
-      C2_ARCH: ${{ endsWith(matrix.os, '-arm') && 'arm' || 'x86-64' }}
-    permissions:
-      contents: write
-      actions: read
+      C2_ARCH: x86-64
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           persist-credentials: false
-
-      - name: Resolve Build workflow run
-        id: resolve-build-run
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        with:
-          result-encoding: string
-          script: |
-            if (context.eventName === "workflow_run") {
-              return String(context.payload.workflow_run.id);
-            }
-
-            const { owner, repo } = context.repo;
-
-            // Manual runs do not have a triggering workflow_run payload.
-            // Match the previous commit-based artifact lookup behavior.
-            const response = await github.rest.actions.listWorkflowRuns({
-              owner,
-              repo,
-              workflow_id: "build.yml",
-              head_sha: context.sha,
-              status: "success",
-              per_page: 1,
-            });
-
-            const run = response.data.workflow_runs[0];
-
-            if (!run) {
-              core.setFailed(`No successful Build workflow run found for commit ${context.sha}.`);
-              return "";
-            }
-
-            return String(run.id);
 
       - name: Download artifact
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: chatterino-windows-${{ env.C2_ARCH }}-Qt-${{ matrix.qt-version }}.zip
-          github-token: ${{ github.token }}
-          repository: ${{ github.repository }}
-          run-id: ${{ steps.resolve-build-run.outputs.result }}
           path: build/
 
       - name: Unzip
         run: 7z e -spf chatterino-windows-${{ env.C2_ARCH }}-Qt-${{ matrix.qt-version }}.zip
         working-directory: build
+
+      # The updater compares releases by the commit a build was made from
+      - name: Verify the build knows its commit
+        run: python .CI/check-embedded-commit.py build/Chatterino2/Schnapperino.exe "$env:GITHUB_SHA"
 
       - name: Enable Developer Command Prompt
         uses: Chatterino/msvc-dev-cmd@24444121cb2805a7adbd23d0f4455d0916af896b # v2.0.7
@@ -95,42 +55,24 @@ jobs:
         working-directory: build
         run: |
           # Packs the staging folder into a single self-contained setup
-          # (installer/JilChatSetup.cs). Uses only the C# compiler that ships with
+          # (installer/SchnapperinoSetup.cs). Uses only the C# compiler that ships with
           # Windows, so it needs no extra tools.
-          if (Test-Path -PathType Container JilChatChatterino) {
-              $stagingDirName = "JilChatChatterino"
-          }
-          elseif (Test-Path -PathType Container Chatterino2) {
-              $stagingDirName = "Chatterino2"
-          }
-          else {
-              Write-Error "Couldn't find a staging folder called 'JilChatChatterino' or 'Chatterino2' in the current directory.";
+          $stagingDirName = "Chatterino2"
+          if (-not (Test-Path -PathType Container $stagingDirName)) {
+              Write-Error "Couldn't find a staging folder called '$stagingDirName' in the current directory.";
               exit 1
           }
 
-          # Check if we're on a tag
-          $OldErrorActionPref = $ErrorActionPreference;
-          $ErrorActionPreference = 'Continue';
-          git describe --exact-match --match 'v*' *> $null;
-          $isTagged = $?;
-          $ErrorActionPreference = $OldErrorActionPref;
-
-          if ($isTagged) {
+          if ($Env:RELEASE_VERSION) {
               # This is a release.
               # Make sure, any existing `modes` file is overwritten for the user,
               # for example when updating from nightly to stable.
               Write-Output "" | Out-File "$stagingDirName/modes" -Encoding ASCII;
-              $installerBaseName = "JilChatChatterino.Installer";
           }
           else {
               Write-Output nightly | Out-File "$stagingDirName/modes" -Encoding ASCII;
-              $installerBaseName = "JilChatChatterino.Nightly.Installer";
           }
-
-          $architecture = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLower()
-          if ($architecture -eq 'arm64') {
-              $installerBaseName = "Experimental-ARM64-$installerBaseName"
-          }
+          $installerBaseName = "Schnapperino-$Env:C2_ARCH.Installer";
 
           if ($Env:GITHUB_OUTPUT) {
               # This is used in CI when creating the artifact
@@ -161,9 +103,9 @@ jobs:
           using System.Reflection;
           [assembly: AssemblyTitle("$title")]
           [assembly: AssemblyDescription("$title")]
-          [assembly: AssemblyCompany("Jilence")]
-          [assembly: AssemblyProduct("JilChat Chatterino")]
-          [assembly: AssemblyCopyright("JilChat Chatterino contributors $year")]
+          [assembly: AssemblyCompany("Schnappi393")]
+          [assembly: AssemblyProduct("Schnapperino")]
+          [assembly: AssemblyCopyright("Schnapperino contributors $year")]
           [assembly: AssemblyVersion("$version.0")]
           [assembly: AssemblyFileVersion("$version.0")]
           [assembly: AssemblyInformationalVersion("$version")]
@@ -171,15 +113,15 @@ jobs:
           }
           $setupDetails = Join-Path $work 'SetupDetails.cs'
           $uninstallDetails = Join-Path $work 'UninstallDetails.cs'
-          Write-FileDetails $setupDetails 'JilChat Chatterino Setup'
-          Write-FileDetails $uninstallDetails 'JilChat Chatterino Uninstall'
+          Write-FileDetails $setupDetails 'Schnapperino Setup'
+          Write-FileDetails $uninstallDetails 'Schnapperino Uninstall'
 
           # The uninstaller the setup puts next to the program
           $uninstaller = Join-Path $work 'uninstall.exe'
           $result = & $csc '/nologo' '/optimize+' '/target:winexe' '/platform:anycpu' "/out:$uninstaller" `
               "/win32icon:$(Join-Path $root 'resources\icon.ico')" `
               "/win32manifest:$(Join-Path $sources 'uninstall.manifest')" `
-              '/r:System.dll' '/r:System.Windows.Forms.dll' $uninstallDetails (Join-Path $sources 'JilChatUninstall.cs') 2>&1
+              '/r:System.dll' '/r:System.Windows.Forms.dll' $uninstallDetails (Join-Path $sources 'SchnapperinoUninstall.cs') 2>&1
           if ($LASTEXITCODE -ne 0 -or -not (Test-Path $uninstaller)) {
               $result | ForEach-Object { "$_" } | Select-Object -First 30
               Write-Error 'Compiling the uninstaller failed.'
@@ -202,7 +144,7 @@ jobs:
               "/resource:$uninstaller,uninstall.exe",
               '/r:System.dll', '/r:System.Core.dll', '/r:System.Drawing.dll', '/r:System.Windows.Forms.dll',
               '/r:System.IO.Compression.dll',
-              $setupDetails, (Join-Path $sources 'JilChatSetup.cs')
+              $setupDetails, (Join-Path $sources 'SchnapperinoSetup.cs')
           )
           $result = & $csc @arguments 2>&1
           if ($LASTEXITCODE -ne 0 -or -not (Test-Path $output)) {
@@ -222,8 +164,8 @@ jobs:
               Write-Error "Couldn't find a folder called 'Chatterino2' in the current directory.";
               exit 1
           }
-          if (-not $Env:C2_PORTABLE_INSTALLER_VERSION -or -not $Env:C2_PORTABLE_INSTALLER_SHA256_X64 -or -not $Env:C2_PORTABLE_INSTALLER_SHA256_ARM64) {
-              Write-Error "C2_PORTABLE_INSTALLER_VERSION or C2_PORTABLE_INSTALLER_SHA256_{X64,ARM64} not defined.";
+          if (-not $Env:C2_PORTABLE_INSTALLER_VERSION -or -not $Env:C2_PORTABLE_INSTALLER_SHA256_X64) {
+              Write-Error "C2_PORTABLE_INSTALLER_VERSION or C2_PORTABLE_INSTALLER_SHA256_X64 not defined.";
               exit 1
           }
 
@@ -239,35 +181,14 @@ jobs:
               }
           }
 
-          # Check if we're on a tag
-          $OldErrorActionPref = $ErrorActionPreference;
-          $ErrorActionPreference = 'Continue';
-          git describe --exact-match --match 'v*' *> $null;
-          $isTagged = $?;
-          $ErrorActionPreference = $OldErrorActionPref;
-
+          # Overwrites the `modes` file of the installer step
           Write-Output portable | Out-File Chatterino2/modes -Encoding ASCII;
-          if ($isTagged) {
-              # This is a release.
-              # Make sure, any existing `modes` file is overwritten for the user,
-              # for example when updating from nightly to stable.
-              $bundleBaseName = "JilChatChatterino.Portable";
-          }
-          else {
+          if (-not $Env:RELEASE_VERSION) {
               Write-Output nightly | Out-File Chatterino2/modes -Append -Encoding ASCII;
-              $bundleBaseName = "JilChatChatterino.Nightly.Portable";
           }
-
-          $architecture = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLower()
-          if ($architecture -eq 'arm64') {
-              $bundleBaseName = "Experimental-ARM64-$bundleBaseName"
-              $updaterArch = "aarch64"
-              $expectedUpdaterHash = $Env:C2_PORTABLE_INSTALLER_SHA256_ARM64
-          }
-          else {
-              $updaterArch = "x86_64"
-              $expectedUpdaterHash = $Env:C2_PORTABLE_INSTALLER_SHA256_X64
-          }
+          $bundleBaseName = "Schnapperino-$Env:C2_ARCH.Portable";
+          $updaterArch = "x86_64"
+          $expectedUpdaterHash = $Env:C2_PORTABLE_INSTALLER_SHA256_X64
 
           if ($Env:GITHUB_OUTPUT) {
               # This is used in CI when creating the artifact
@@ -305,193 +226,131 @@ jobs:
           path: build/${{ steps.bundle-portable.outputs.C2_PORTABLE_BASE_NAME }}.zip
           name: ${{ steps.bundle-portable.outputs.C2_PORTABLE_BASE_NAME }}.zip
 
-      - name: Create nightly release
-        if: ${{ contains(steps.build-installer.outputs.C2_INSTALLER_BASE_NAME, 'Nightly') && env.RELEASE_NIGHTLY_INSTALLER == 'ON' }}
-        uses: ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd # v1.21.0
-        with:
-          replacesArtifacts: true
-          allowUpdates: true
-          omitBodyDuringUpdate: true
-          omitNameDuringUpdate: true
-          artifactErrorsFailBuild: true
-          artifacts: |
-            build/${{ steps.build-installer.outputs.C2_INSTALLER_BASE_NAME }}.exe
-            build/${{ steps.bundle-portable.outputs.C2_PORTABLE_BASE_NAME }}.zip
-          prerelease: true
-          name: Nightly Release
-          tag: nightly-build
-
-  draft-release:
+  release:
     runs-on: ubuntu-latest
     needs: create-installer
     permissions:
       contents: write
-      actions: read
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # the release notes are made from the history
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           persist-credentials: false
 
-      - name: Resolve Build workflow run
-        id: build-run
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
+      - name: Download all artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          result-encoding: string
-          script: |
-            if (context.eventName === "workflow_run") {
-              return String(context.payload.workflow_run.id);
-            }
+          path: artifacts
 
-            const { owner, repo } = context.repo;
-            const response = await github.rest.actions.listWorkflowRuns({
-              owner,
-              repo,
-              workflow_id: "build.yml",
-              head_sha: context.sha,
-              status: "success",
-              per_page: 1,
-            });
-
-            const run = response.data.workflow_runs[0];
-            if (!run) {
-              throw new Error(`No successful Build found for ${context.sha}`);
-            }
-
-            return String(run.id);
-
-      - name: Download all Build artifacts
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
-        with:
-          github-token: ${{ github.token }}
-          repository: ${{ github.repository }}
-          run-id: ${{ steps.build-run.outputs.result }}
-          path: artifacts/build
-
-      - name: Download all installer artifacts
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
-        with:
-          path: artifacts/installer
-
+      # The updater finds its file by how the name ends (Updates::takeRelease)
+      # and only installs what sha256-checksums.txt lists
       - name: Collect release files and checksums
         shell: bash
         run: |
           set -euo pipefail
           mkdir release-files
-
-          while IFS= read -r -d '' file; do
-            name="$(basename "$file")"
-            if [ -e "release-files/$name" ]; then
-              echo "Duplicate release filename: $name"
+          for name in schnapperino.flatpak Schnapperino-x86_64.AppImage \
+              Schnapperino-x86-64.Installer.exe Schnapperino-x86-64.Portable.zip; do
+            mapfile -d '' found < <(find artifacts -type f -name "$name" -print0)
+            if [ "${#found[@]}" -ne 1 ]; then
+              echo "Expected one $name, found ${#found[@]}"
+              find artifacts -type f
               exit 1
             fi
-            cp "$file" "release-files/$name"
-          done < <(find artifacts -type f -print0)
-
-          cd release-files
-          shopt -s nullglob
-
-          # The plain Windows zips are portable installs too, so they update
-          # themselves: they're the portable package (with the "modes" file
-          # and the portable updater) under their usual name
-          for zip in chatterino-windows-*-Qt-*.zip; do
-            case "$zip" in
-              chatterino-windows-arm-*) portable=(Experimental-ARM64-JilChatChatterino*.Portable.zip) ;;
-              *) portable=(JilChatChatterino*.Portable.zip) ;;
-            esac
-            if [ "${#portable[@]}" -ne 1 ]; then
-              echo "Expected one portable package for $zip, found ${#portable[@]}"
-              exit 1
-            fi
-            echo "$zip is now a copy of ${portable[0]}"
-            cp -- "${portable[0]}" "$zip"
+            cp -- "${found[0]}" "release-files/$name"
           done
 
+          cd release-files
           files=(*)
-          if [ "${#files[@]}" -eq 0 ]; then
-            echo "No release files found"
-            exit 1
-          fi
-
           sha256sum -- "${files[@]}" > sha256-checksums.txt
+          cat sha256-checksums.txt
 
-      - name: Create draft release
+      - name: Create release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          RELEASE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
-          BUILD_RUN_ID: ${{ steps.build-run.outputs.result }}
         run: |
           set -euo pipefail
-          tag="build-${BUILD_RUN_ID}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-
-          # The changes are the commits since the last published build
-          # release, pre-releases included: they are all pre-releases. A draft
-          # has no tag yet and the nightly-build tag moves, so neither counts.
-          previous=""
-          for candidate in $(gh release list --exclude-drafts --limit 50 --json tagName --jq '.[].tagName'); do
-            case "$candidate" in build-*) ;; *) continue ;; esac
-            # Another release of this same commit, e.g. a rerun
-            [ "$(git rev-list -n 1 "$candidate" 2>/dev/null)" != "$RELEASE_SHA" ] || continue
-            if git merge-base --is-ancestor "$candidate" "$RELEASE_SHA" 2>/dev/null; then
-              previous="$candidate"
-              break
+          if [ -n "$RELEASE_VERSION" ]; then
+            if ! [[ "$RELEASE_VERSION" =~ ^v[0-9]+(\.[0-9]+)+$ ]]; then
+              echo "::error::$RELEASE_VERSION isn't a version like v1.1"
+              exit 1
             fi
-          done
-          if [ -z "$previous" ] || ! git merge-base --is-ancestor "$previous" "$RELEASE_SHA" 2>/dev/null; then
-            previous="$(git describe --tags --abbrev=0 --exclude nightly-build "$RELEASE_SHA" 2>/dev/null || true)"
-          fi
-          range="$RELEASE_SHA"
-          if [ -n "$previous" ]; then
-            range="$previous..$RELEASE_SHA"
-          fi
-
-          # Like Leafyrino's nightly notes: one line per commit with its date,
-          # newest first, the first five shown and the rest folded away.
-          TZ=UTC git log --no-merges --date=format-local:%Y-%m-%d \
-              --pretty="%ct|%an|- [%cd] %s" "$range" |
-            awk -F"|" 'tolower($2) != "dependabot[bot]"' |
-            sort -s -t"|" -k1,1nr |
-            cut -d"|" -f3- > changes.txt
-          # What the pull requests wrote for users in changelog/, the files
-          # added since the last release. The update window shows these.
-          if [ -n "$previous" ]; then
-            notes_files="$(git diff --name-only --diff-filter=A "$previous" "$RELEASE_SHA" -- changelog/ | grep -v '/README\.md$' || true)"
+            tag="$RELEASE_VERSION"
+            title="Schnapperino $RELEASE_VERSION"
+            options=(--latest)
           else
-            notes_files="$(git ls-tree -r --name-only "$RELEASE_SHA" -- changelog/ | grep -v '/README\.md$' || true)"
+            tag="build-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+            title="Schnapperino - Build ${GITHUB_RUN_ID}"
+            options=(--draft)
           fi
-          : > highlights.txt
-          for file in $notes_files; do
-            # "- New Title. Detail." as changelog/README.md asks, also
-            # without the dash or with a colon after the kind
-            git show "$RELEASE_SHA:$file" |
-              grep -E '^\s*([-*]\s+|(New|Added|Fixed|Changed|Removed)\b)' |
-              sed -E 's/^\s*([-*]\s+)?/- /' >> highlights.txt || true
-          done
-          {
-            if [ -s highlights.txt ]; then
-              printf "### Highlights\n\n"
-              cat highlights.txt
-              printf "\n"
+
+          # The changes are the commits since the last published release
+          previous="$(gh release list --exclude-drafts --exclude-pre-releases --limit 50 --json tagName --jq '.[].tagName' |
+            grep '^v' | grep -vxF "$tag" | head -n 1 || true)"
+          # The updater only offers a release that comes after the commit of the
+          # installed one, so the history between releases must not be rewritten
+          if [ -n "$previous" ] && ! git merge-base --is-ancestor "$previous" "$GITHUB_SHA"; then
+            echo "::error::$previous isn't part of the history of $GITHUB_SHA, installed versions wouldn't update to it"
+            exit 1
+          fi
+
+          # The update window shows these notes. Written by hand when there are
+          # any for this version, otherwise made from the commits.
+          written=".github/release-notes/$tag.md"
+          if [ -f "$written" ]; then
+            cp "$written" release-notes.md
+          else
+            range="$GITHUB_SHA"
+            [ -z "$previous" ] || range="$previous..$GITHUB_SHA"
+            # One line per commit with its date, newest first, the first five
+            # shown and the rest folded away.
+            TZ=UTC git log --no-merges --date=format-local:%Y-%m-%d \
+                --pretty="%ct|%an|- [%cd] %s" "$range" |
+              awk -F"|" 'tolower($2) != "dependabot[bot]"' |
+              sort -s -t"|" -k1,1nr |
+              cut -d"|" -f3- > all-changes.txt
+            # GitHub takes notes of up to 125000 characters
+            head -n 300 all-changes.txt > changes.txt
+            # What the pull requests wrote for users in changelog/, the files
+            # added since the last release.
+            : > highlights.txt
+            if [ -n "$previous" ]; then
+              notes_files="$(git diff --name-only --diff-filter=A "$previous" "$GITHUB_SHA" -- changelog/ | grep -v '/README\.md$' || true)"
+              for file in $notes_files; do
+                # "- New Title. Detail." as changelog/README.md asks, also
+                # without the dash or with a colon after the kind
+                git show "$GITHUB_SHA:$file" |
+                  grep -E '^\s*([-*]\s+|(New|Added|Fixed|Changed|Removed)\b)' |
+                  sed -E 's/^\s*([-*]\s+)?/- /' >> highlights.txt || true
+              done
             fi
-            printf "### What's Changed\n\n"
-            if [ ! -s changes.txt ]; then
-              echo "No changes since last release."
-            fi
-            head -n 5 changes.txt
-            if [ "$(wc -l < changes.txt)" -gt 5 ]; then
-              printf "<details><summary>More Changes</summary>\n\n"
-              tail -n +6 changes.txt
-              echo "</details>"
-            fi
-          } > release-notes.md
+            {
+              if [ -s highlights.txt ]; then
+                printf "### Highlights\n\n"
+                cat highlights.txt
+                printf "\n"
+              fi
+              printf "### What's Changed\n\n"
+              if [ ! -s changes.txt ]; then
+                echo "No changes since last release."
+              fi
+              head -n 5 changes.txt
+              if [ "$(wc -l < changes.txt)" -gt 5 ]; then
+                printf "<details><summary>More Changes</summary>\n\n"
+                tail -n +6 changes.txt
+                echo "</details>"
+              fi
+            } > release-notes.md
+          fi
           cat release-notes.md
 
+          # Uploads everything to a draft first and publishes it afterwards, so
+          # the updater never sees a release without its files
           gh release create "$tag" release-files/* \
-            --draft \
-            --target "$RELEASE_SHA" \
-            --title "JilChat Chatterino – Build ${BUILD_RUN_ID}" \
+            "${options[@]}" \
+            --target "$GITHUB_SHA" \
+            --title "$title" \
             --notes-file release-notes.md

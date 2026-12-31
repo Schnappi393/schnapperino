@@ -23,7 +23,7 @@ if ($ConfigureOnly) { exit 0 }
 & $taskCmake --build $taskBuild --target chatterino -j $Jobs
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 Get-ChildItem "$taskRoot/build-dev/bin/*.dll" | Where-Object { $_.Name -notlike 'Qt6*' } | Copy-Item -Destination "$taskBuild/bin"
-& "$taskQt/bin/windeployqt.exe" --no-translations --no-compiler-runtime "$taskBuild/bin/JilChatChatterino.exe"
+& "$taskQt/bin/windeployqt.exe" --no-translations --no-compiler-runtime "$taskBuild/bin/Schnapperino.exe"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 & "$PSScriptRoot/build-canvas-runtime.ps1"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

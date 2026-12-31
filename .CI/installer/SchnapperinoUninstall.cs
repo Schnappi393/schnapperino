@@ -2,8 +2,8 @@
 //
 // SPDX-License-Identifier: MIT
 
-// JilChat Chatterino's uninstaller, after the one of Solrino (MIT). The setup
-// puts it in the install folder as "Uninstall JilChat Chatterino.exe" and
+// Schnapperino's uninstaller, after the one of Solrino (MIT). The setup
+// puts it in the install folder as "Uninstall Schnapperino.exe" and
 // points Installed apps at it. A program instead of a PowerShell script, which
 // antivirus apps find suspicious.
 //
@@ -26,14 +26,14 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-namespace JilChatUninstall
+namespace SchnapperinoUninstall
 {
     static class Program
     {
-        const string Title = "JilChat Chatterino";
-        const string Exe = "JilChatChatterino.exe";
-        const string ProcessName = "JilChatChatterino";
-        const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\JilChatChatterino";
+        const string Title = "Schnapperino";
+        const string Exe = "Schnapperino.exe";
+        const string ProcessName = "Schnapperino";
+        const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Schnapperino";
 
         [STAThread]
         static int Main(string[] args)
@@ -102,7 +102,7 @@ namespace JilChatUninstall
             }
 
             // Hand the folder over to a copy outside it
-            string helper = Path.Combine(HelperFolder(), "JilChat-Uninstall-" + Guid.NewGuid().ToString("N") + ".exe");
+            string helper = Path.Combine(HelperFolder(), "Schnapperino-Uninstall-" + Guid.NewGuid().ToString("N") + ".exe");
             try
             {
                 // Never over a file that's already there
@@ -183,7 +183,7 @@ namespace JilChatUninstall
         {
             try
             {
-                string probe = Path.Combine(folder, ".jilchat-uninstall-" + Guid.NewGuid().ToString("N"));
+                string probe = Path.Combine(folder, ".schnapperino-uninstall-" + Guid.NewGuid().ToString("N"));
                 File.WriteAllText(probe, "");
                 File.Delete(probe);
                 return true;

@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-// JilChat Chatterino's installer: a single program holding the app as an
+// Schnapperino's installer: a single program holding the app as an
 // embedded zip. It draws its whole window itself on a per-pixel-alpha surface,
 // which is what allows the soft shadow, rounded corners and glow. The window
 // follows the installer of Solrino (MIT), in black and white.
@@ -15,8 +15,7 @@
 //                     folder the app runs from)
 //   --update          what the app's updater uses: waits for the app to close,
 //                     installs without questions and keeps the shortcut choice.
-//                     The Inno Setup switches older versions pass (/SILENT ...)
-//                     mean the same.
+//                     The Inno Setup switches (/SILENT ...) mean the same.
 //   --auto            install right away, without the first screen
 //   --no-launch       don't start the app afterwards
 //   --no-register     no shortcuts and no entry in Installed apps (for tests)
@@ -42,24 +41,21 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-namespace JilChatSetup
+namespace SchnapperinoSetup
 {
     enum Screen { Welcome, Installing, Done, Problem }
 
     static class App
     {
-        public const string Name = "JilChat Chatterino";
-        public const string Exe = "JilChatChatterino.exe";
-        public const string Process = "JilChatChatterino";
-        public const string AppUserModelId = "Jilence.JilChatChatterino";
+        public const string Name = "Schnapperino";
+        public const string Exe = "Schnapperino.exe";
+        public const string Process = "Schnapperino";
+        public const string AppUserModelId = "Schnappi393.Schnapperino";
+        public const string Homepage = "https://github.com/Schnappi393/schnapperino";
         /// Next to the program, and what Installed apps runs to remove it
-        public const string Uninstaller = "Uninstall JilChat Chatterino.exe";
+        public const string Uninstaller = "Uninstall Schnapperino.exe";
         /// Our entry in Installed apps
-        public const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\JilChatChatterino";
-        /// The entry the Inno Setup installer of older versions made
-        public const string InnoUninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\{F5FE6614-04D4-4D32-8600-0ABA0AC113A4}_is1";
-        /// Names the program and its shortcuts had before
-        public static readonly string[] OldNames = { "Leafyrino" };
+        public const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Schnapperino";
     }
 
     class Options
@@ -92,7 +88,7 @@ namespace JilChatSetup
                 else if (a == "--no-desktop") { o.Desktop = false; }
                 else if (a == "--elevated") { o.Elevated = true; }
                 else if (a == "--screenshot" && i + 1 < args.Length) { o.ScreenshotFolder = args[++i]; }
-                // What the updater of versions with the Inno Setup installer passes
+                // The switches of Inno Setup installers mean the same
                 else if (a.Equals("/SILENT", StringComparison.OrdinalIgnoreCase) ||
                          a.Equals("/VERYSILENT", StringComparison.OrdinalIgnoreCase))
                 {
@@ -115,34 +111,32 @@ namespace JilChatSetup
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Programs\" + App.Name);
         }
 
-        /// Where it's installed already, by us or by the Inno Setup installer
+        /// Where it's installed already. Only our own entry counts: installs of
+        /// JilChat Chatterino or other forks stay as they are.
         static string ExistingInstall()
         {
             foreach (var hive in new[] { Registry.CurrentUser, Registry.LocalMachine })
             {
                 foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
                 {
-                    foreach (var name in new[] { App.UninstallKey, App.InnoUninstallKey })
+                    try
                     {
-                        try
+                        using (var root = RegistryKey.OpenBaseKey(
+                                   hive == Registry.CurrentUser ? RegistryHive.CurrentUser : RegistryHive.LocalMachine, view))
+                        using (var key = root.OpenSubKey(App.UninstallKey))
                         {
-                            using (var root = RegistryKey.OpenBaseKey(
-                                       hive == Registry.CurrentUser ? RegistryHive.CurrentUser : RegistryHive.LocalMachine, view))
-                            using (var key = root.OpenSubKey(name))
+                            if (key == null) { continue; }
+                            var location = key.GetValue("InstallLocation") as string;
+                            if (!string.IsNullOrEmpty(location) &&
+                                File.Exists(Path.Combine(location, App.Exe)))
                             {
-                                if (key == null) { continue; }
-                                var location = key.GetValue("InstallLocation") as string;
-                                if (!string.IsNullOrEmpty(location) &&
-                                    File.Exists(Path.Combine(location, App.Exe)))
-                                {
-                                    return location.TrimEnd('\\');
-                                }
+                                return location.TrimEnd('\\');
                             }
                         }
-                        catch (System.Security.SecurityException) { }
-                        catch (UnauthorizedAccessException) { }
-                        catch (IOException) { }
                     }
+                    catch (System.Security.SecurityException) { }
+                    catch (UnauthorizedAccessException) { }
+                    catch (IOException) { }
                 }
             }
             return null;
@@ -247,11 +241,6 @@ namespace JilChatSetup
             if (!File.Exists(exe)) { throw new Exception(App.Exe + " wasn't installed. Please download the setup again."); }
 
             CurrentFile = "Cleaning up";
-            foreach (var old in App.OldNames)
-            {
-                TryDelete(Path.Combine(root, old + ".exe"));
-            }
-            RemoveInnoSetup(root);
             // The cache is rebuilt anyway, and an old one can confuse a new version
             TryDeleteFolder(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Chatterino2\Cache"));
 
@@ -260,9 +249,6 @@ namespace JilChatSetup
             {
                 stream.CopyTo(output);
             }
-            // Earlier versions of this setup uninstalled through a PowerShell
-            // script, which antivirus apps find suspicious
-            TryDelete(Path.Combine(root, "uninstall.ps1"));
 
             if (options.Register)
             {
@@ -272,11 +258,6 @@ namespace JilChatSetup
                     ? Environment.SpecialFolder.CommonPrograms : Environment.SpecialFolder.Programs);
                 string desktop = Environment.GetFolderPath(machine
                     ? Environment.SpecialFolder.CommonDesktopDirectory : Environment.SpecialFolder.DesktopDirectory);
-                foreach (var old in App.OldNames)
-                {
-                    TryDelete(Path.Combine(programs, old + ".lnk"));
-                    TryDelete(Path.Combine(desktop, old + ".lnk"));
-                }
                 Shortcut.Create(Path.Combine(programs, App.Name + ".lnk"), exe, root);
                 string desktopLink = Path.Combine(desktop, App.Name + ".lnk");
                 if (desktopShortcut) { Shortcut.Create(desktopLink, exe, root); }
@@ -284,32 +265,6 @@ namespace JilChatSetup
                 Register(exe, root, machine);
             }
             CurrentFile = "";
-        }
-
-        /// Takes over a folder that the Inno Setup installer of older versions
-        /// filled: its uninstaller would remove our files
-        static void RemoveInnoSetup(string root)
-        {
-            foreach (var name in new[] { "unins000.exe", "unins000.dat", "unins000.msg" })
-            {
-                TryDelete(Path.Combine(root, name));
-            }
-            foreach (var hive in new[] { RegistryHive.CurrentUser, RegistryHive.LocalMachine })
-            {
-                foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
-                {
-                    try
-                    {
-                        using (var baseKey = RegistryKey.OpenBaseKey(hive, view))
-                        {
-                            baseKey.DeleteSubKeyTree(App.InnoUninstallKey, false);
-                        }
-                    }
-                    catch (System.Security.SecurityException) { }
-                    catch (UnauthorizedAccessException) { }
-                    catch (IOException) { }
-                }
-            }
         }
 
         /// As administrator into a folder outside the user's own: that's an
@@ -368,7 +323,9 @@ namespace JilChatSetup
                 key.SetValue("DisplayName", App.Name);
                 key.SetValue("DisplayIcon", exe + ",0");
                 key.SetValue("DisplayVersion", FileVersionInfo.GetVersionInfo(exe).ProductVersion ?? "");
-                key.SetValue("Publisher", "Jilence");
+                key.SetValue("Publisher", "Schnappi393");
+                key.SetValue("URLInfoAbout", App.Homepage);
+                key.SetValue("HelpLink", App.Homepage + "/issues");
                 key.SetValue("InstallLocation", root);
                 key.SetValue("NoModify", 1, RegistryValueKind.DWord);
                 key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
@@ -410,7 +367,7 @@ namespace JilChatSetup
                     if (parent == null) { return false; }
                     existing = parent;
                 }
-                string probe = Path.Combine(existing, ".jilchat-setup-" + Guid.NewGuid().ToString("N"));
+                string probe = Path.Combine(existing, ".schnapperino-setup-" + Guid.NewGuid().ToString("N"));
                 File.WriteAllText(probe, "");
                 File.Delete(probe);
                 return true;

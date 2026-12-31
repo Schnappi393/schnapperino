@@ -6,10 +6,10 @@ import argparse
 
 
 ROOT_DOWNLOAD_URL = (
-    "https://github.com/Jilence/jilchat-chatterino/releases/download/nightly-build"
+    "https://github.com/Schnappi393/schnapperino/releases/download/nightly-build"
 )
-WIN_X64_INSTALLERS = ["JilChatChatterino.Nightly.Installer.exe"]
-WIN_ARM64_INSTALLERS = ["Experimental-ARM64-JilChatChatterino.Nightly.Installer.exe"]
+WIN_X64_INSTALLERS = ["Schnapperino.Nightly.Installer.exe"]
+WIN_ARM64_INSTALLERS = ["Experimental-ARM64-Schnapperino.Nightly.Installer.exe"]
 
 
 def create_artifacts_table(artifact_dir: str, include_installer: bool):
@@ -128,7 +128,7 @@ parser.add_argument("--include-installer", action="store_true")
 args = parser.parse_args()
 
 
-stable_url = "https://github.com/Jilence/jilchat-chatterino/releases/tag"
+stable_url = "https://github.com/Schnappi393/schnapperino/releases/tag"
 
 print("> [!WARNING]")
 print(
