@@ -133,7 +133,7 @@ void WindowManager::showSettingsDialog(QWidget *parent,
     if (this->appArgs.dontSaveSettings)
     {
         QMessageBox::critical(parent,
-                              "JilChat Chatterino - Editing Settings Forbidden",
+                              "Schnapperino - Editing Settings Forbidden",
                               "Settings cannot be edited when running with\n"
                               "commandline arguments such as '-c'.");
     }

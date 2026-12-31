@@ -63,7 +63,7 @@ PortableWelcome::PortableWelcome()
     this->setAttribute(Qt::WA_DeleteOnClose);
     this->setAttribute(Qt::WA_QuitOnClose, false);
     this->setMouseTracking(true);
-    this->setWindowTitle(QStringLiteral("Welcome to JilChat Chatterino"));
+    this->setWindowTitle(QStringLiteral("Welcome to Schnapperino"));
     this->setWindowIcon(QIcon(QStringLiteral(":/icon.ico")));
 
     this->setFixedSize(CARD_WIDTH + (SHADOW * 2), CARD_HEIGHT + (SHADOW * 2));
@@ -123,7 +123,7 @@ void PortableWelcome::paintEvent(QPaintEvent * /*event*/)
     p.setFont(jilchatcard::font(24, true));
     p.setPen(TEXT);
     p.drawText(QRectF(card.left(), card.top() + 158, card.width(), 34),
-               Qt::AlignCenter, QStringLiteral("JilChat Chatterino"));
+               Qt::AlignCenter, QStringLiteral("Schnapperino"));
 
     p.setFont(jilchatcard::font(13, false));
     p.setPen(MUTED);

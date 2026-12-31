@@ -15,7 +15,7 @@ class LeafyrinoPage;
 class MoltorinoPage;
 class TechnorinoPage;
 
-/// What is particular to JilChat Chatterino: JilTV, JilChat's voice messages,
+/// What is particular to Schnapperino: JilTV, JilChat's voice messages,
 /// the desktop presence and the public logs, and the settings that came from
 /// Leafyrino, Moltorino and Technorino
 class JilChatPage : public SettingsPage

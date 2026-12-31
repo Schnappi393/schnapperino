@@ -93,8 +93,8 @@ std::unique_ptr<QLocalServer> createGuiActivationServer(const Paths &paths)
             QLocalServer::removeServer(serverName);
             if (!server->listen(serverName))
             {
-                qCWarning(chatterinoApp) << "Failed to listen for JilChat "
-                                            "Chatterino activation requests:"
+                qCWarning(chatterinoApp) << "Failed to listen for "
+                                            "Schnapperino activation requests:"
                                          << server->errorString();
                 return nullptr;
             }
@@ -102,7 +102,7 @@ std::unique_ptr<QLocalServer> createGuiActivationServer(const Paths &paths)
         else
         {
             qCDebug(chatterinoApp)
-                << "JilChat Chatterino activation server already exists.";
+                << "Schnapperino activation server already exists.";
             return nullptr;
         }
     }

@@ -105,7 +105,7 @@ OverlayWindow::OverlayWindow(IndirectChannel channel,
     , interaction_(this)
 {
     this->setAttribute(Qt::WA_DeleteOnClose);
-    this->setWindowTitle(u"JilChat Chatterino - Overlay"_s);
+    this->setWindowTitle(u"Schnapperino - Overlay"_s);
     this->setWindowRole(u"chatterino.overlay"_s);
 
     auto *grid = new QGridLayout(this);
@@ -481,14 +481,14 @@ void OverlayWindow::triggerFirstActivation()
         welcomeText +=
             u"To toggle the click-through mode, "
             "add a hotkey for \"Toggle overlay click-through\" in the split "
-            "category to press while any JilChat Chatterino window is focused."_s;
+            "category to press while any Schnapperino window is focused."_s;
     }
     else
     {
         welcomeText +=
             u"To toggle the click-through mode, press %1 (customizable "_s
-            "in the settings) while any JilChat Chatterino window is focused."
-                .arg(actualShortcut.toString());
+            "in the settings) while any Schnapperino window is focused.".arg(
+                actualShortcut.toString());
     }
 
     welcomeText += u"<br><br>"_s
@@ -497,9 +497,9 @@ void OverlayWindow::triggerFirstActivation()
                    "href=\"https://github.com/Chatterino/chatterino2/"
                    "discussions\">on GitHub</a>.";
 
-    auto *box = new QMessageBox(QMessageBox::Information,
-                                u"JilChat Chatterino - Overlay"_s, welcomeText,
-                                QMessageBox::Ok, this);
+    auto *box =
+        new QMessageBox(QMessageBox::Information, u"Schnapperino - Overlay"_s,
+                        welcomeText, QMessageBox::Ok, this);
     box->open();
 }
 

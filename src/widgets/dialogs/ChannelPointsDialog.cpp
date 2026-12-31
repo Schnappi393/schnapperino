@@ -2373,7 +2373,7 @@ void ChannelPointsDialog::selectReward(const GqlChannelPointReward &reward)
         return;
     }
 
-    this->setStatus("This power-up is not supported by JilChat Chatterino yet.",
+    this->setStatus("This power-up is not supported by Schnapperino yet.",
                     true);
 }
 

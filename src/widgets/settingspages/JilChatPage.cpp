@@ -173,8 +173,8 @@ void JilChatPage::initLayout(GeneralPageView &layout)
                             s.loadOlderMessagesFromPublicLogs)
         ->setTooltip(
             "Load older messages from logs.zonian.dev, in the chat when you "
-            "scroll to the top and on the usercard in channels your JilChat "
-            "Chatterino "
+            "scroll to the top and on the usercard in channels your "
+            "Schnapperino "
             "login can't moderate. This sends channel names and usernames to "
             "that "
             "service. When disabled, nothing is loaded from the public logs.")
@@ -202,11 +202,10 @@ void JilChatPage::initLayout(GeneralPageView &layout)
                                 .singleStep = 10,
                             })
         ->conditionallyEnabledBy(s.loadOlderMessagesFromPublicLogs)
-        ->setTooltip(
-            "How many older messages of a user the usercard loads "
-            "from the public logs at a time, in channels your "
-            "JilChat Chatterino login can't moderate. Twitch's moderator "
-            "history loads in pages set by Twitch.")
+        ->setTooltip("How many older messages of a user the usercard loads "
+                     "from the public logs at a time, in channels your "
+                     "Schnapperino login can't moderate. Twitch's moderator "
+                     "history loads in pages set by Twitch.")
         ->addKeywords({"usercard", "messages", "logs", "page", "count"})
         ->addTo(layout);
 }

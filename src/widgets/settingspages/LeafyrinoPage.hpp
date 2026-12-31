@@ -10,7 +10,7 @@ namespace chatterino {
 
 class GeneralPageView;
 
-/// The settings that came from Leafyrino, shown on the JilChat Chatterino page
+/// The settings that came from Leafyrino, shown on the Schnapperino page
 class LeafyrinoPage : public QWidget
 {
     Q_OBJECT

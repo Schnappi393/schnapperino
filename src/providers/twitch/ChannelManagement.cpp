@@ -302,7 +302,7 @@ QString editorAccessMessage(const QString &channelLogin)
 {
     return QString("Channel management for #%1 requires the broadcaster's "
                    "Twitch account or an enabled saved editor account. Add or "
-                   "refresh it in Settings -> JilChat Chatterino -> "
+                   "refresh it in Settings -> Schnapperino -> "
                    "Authentication.")
         .arg(channelLogin);
 }

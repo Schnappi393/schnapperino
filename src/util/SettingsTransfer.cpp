@@ -1008,7 +1008,7 @@ const std::vector<Category> &categories()
         {CATEGORY_STREAMER_MODE, u"Streamer mode"_s,
          u"When streamer mode turns on and what it hides"_s},
         {CATEGORY_FEATURES, u"Extra features"_s,
-         u"User cards and JilChat Chatterino, Moltorino, and Technorino "
+         u"User cards and Schnapperino, Moltorino, and Technorino "
          u"features"_s},
         {CATEGORY_PERSONAL, u"User notes and colors"_s,
          u"Notes and colors you gave to users"_s},
@@ -1149,7 +1149,7 @@ bool isTransferableSettingPath(const QString &path)
     }
 
     // accounts and secrets, privacy choices, state that belongs to this
-    // install, and settings that make JilChat Chatterino start programs
+    // install, and settings that make Schnapperino start programs
     static constexpr QStringView BLOCKED[] = {
         u"/accounts",
         u"/kickaccounts",
@@ -1327,7 +1327,7 @@ ExpectedStr<QByteArray> exportSettings(const QString &settingsDirectory,
 ExpectedStr<Bundle> parseBundle(const QByteArray &contents)
 {
     const auto notSettings =
-        u"This isn't a JilChat Chatterino or Moltorino settings file."_s;
+        u"This isn't a Schnapperino, JilChat Chatterino, or Moltorino settings file."_s;
     if (contents.size() > MAX_EXPORT_SIZE)
     {
         return makeUnexpected(notSettings);
@@ -1346,9 +1346,8 @@ ExpectedStr<Bundle> parseBundle(const QByteArray &contents)
     const auto version = root.value(u"version"_s).toInt();
     if (version > FORMAT_VERSION)
     {
-        return makeUnexpected(
-            u"This settings file is from a newer version of JilChat "
-            u"Chatterino."_s);
+        return makeUnexpected(u"This settings file is from a newer version of "
+                              u"Schnapperino."_s);
     }
     if (version < 1)
     {
@@ -1664,7 +1663,7 @@ ExpectedStr<void> applyPendingRestore(const QString &settingsDirectory)
     if (!removed)
     {
         return makeUnexpected(
-            u"Couldn't remove %1. Delete it before JilChat Chatterino starts "
+            u"Couldn't remove %1. Delete it before Schnapperino starts "
             u"again, or the restore will be done again."_s.arg(manifestPath));
     }
     return {};

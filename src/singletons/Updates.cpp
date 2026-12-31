@@ -48,7 +48,7 @@ using namespace chatterino;
 using namespace literals;
 
 const QString RELEASES_API =
-    u"https://api.github.com/repos/Jilence/jilchat-chatterino"_s;
+    u"https://api.github.com/repos/Schnappi393/schnapperino"_s;
 constexpr int FIRST_CHECK_DELAY_MS = 15 * 1000;
 constexpr int CHECK_INTERVAL_MS = 3 * 60 * 60 * 1000;
 
@@ -630,8 +630,7 @@ void Updates::checkForUpdates()
     // portable packages update themselves. Plain zips are updated by hand.
     const auto appDir = QCoreApplication::applicationDirPath();
     if (!this->modes.isPortable &&
-        !QFile::exists(
-            combinePath(appDir, u"Uninstall JilChat Chatterino.exe"_s)) &&
+        !QFile::exists(combinePath(appDir, u"Uninstall Schnapperino.exe"_s)) &&
         !QFile::exists(combinePath(appDir, u"uninstall.ps1"_s)) &&
         !QFile::exists(combinePath(appDir, u"unins000.exe"_s)))
     {
@@ -741,10 +740,12 @@ void Updates::checkForUpdates()
 
 void Updates::takeRelease(const QJsonObject &release, const QStringList &notes)
 {
-    // "Title, tag", or only one of them when the other is missing or the same
+    // "Title, tag", or only one of them when the other is missing. Only the
+    // tag too when the title ends with it ("Schnapperino v1.0"): the update
+    // window puts the program's name in front already.
     const auto name = release["name"_L1].toString().trimmed();
     const auto tag = release["tag_name"_L1].toString().trimmed();
-    if (name.isEmpty() || name == tag)
+    if (name.isEmpty() || (!tag.isEmpty() && name.endsWith(tag)))
     {
         this->onlineVersion_ = tag;
     }
@@ -796,9 +797,8 @@ void Updates::takeRelease(const QJsonObject &release, const QStringList &notes)
         }
 
         // The portable package, with the "modes" file and the portable
-        // updater: JilChatChatterino.Nightly.Portable.zip, with the
-        // "Experimental-ARM64-" prefix for ARM like the installer. The plain
-        // chatterino-windows-*.zip have neither, so they aren't used.
+        // updater: Schnapperino-x86-64.Portable.zip. Releases only have x64,
+        // ARM packages would start with "Experimental-ARM64-".
         if (!otherArchitecture &&
             assetName.endsWith(u".Portable.zip"_s, Qt::CaseInsensitive))
         {
@@ -1073,7 +1073,7 @@ QString Updates::buildUpdateAvailableText() const
     if (installs)
     {
         return QString("An update (%1) is available.\n\nDo you want to "
-                       "download and install it? JilChat Chatterino restarts "
+                       "download and install it? Schnapperino restarts "
                        "afterwards.")
             .arg(this->getOnlineVersion());
     }

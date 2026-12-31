@@ -153,7 +153,7 @@ UpdatePrompt::UpdatePrompt()
     this->setAttribute(Qt::WA_ShowWithoutActivating);
     this->setAttribute(Qt::WA_QuitOnClose, false);
     this->setMouseTracking(true);
-    this->setWindowTitle(QStringLiteral("JilChat Chatterino update"));
+    this->setWindowTitle(QStringLiteral("Schnapperino update"));
     this->setWindowIcon(QIcon(QStringLiteral(":/icon.ico")));
 
     this->layOut();
@@ -549,7 +549,7 @@ void UpdatePrompt::paintEvent(QPaintEvent * /*event*/)
     p.setFont(jilchatcard::font(21, true));
     p.setPen(TEXT);
     const auto title = QFontMetricsF(p.font()).elidedText(
-        QStringLiteral("JilChat Chatterino %1").arg(updates.getOnlineVersion()),
+        QStringLiteral("Schnapperino %1").arg(updates.getOnlineVersion()),
         Qt::ElideRight, card.right() - PAD - 30 - textLeft);
     p.drawText(QPointF(textLeft, card.top() + PAD + 48), title);
 
@@ -564,7 +564,7 @@ void UpdatePrompt::paintEvent(QPaintEvent * /*event*/)
     if (UpdatePrompt::busy())
     {
         footer = QStringLiteral(
-            "Downloading now. JilChat Chatterino restarts by itself when it's "
+            "Downloading now. Schnapperino restarts by itself when it's "
             "done.");
     }
     else if (updates.installsItself())

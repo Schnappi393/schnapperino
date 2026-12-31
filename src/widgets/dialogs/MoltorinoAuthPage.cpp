@@ -211,7 +211,7 @@ private:
         layout->setSpacing(8);
 
         auto *description =
-            new QLabel("Sign in with Device Login. JilChat Chatterino will "
+            new QLabel("Sign in with Device Login. Schnapperino will "
                        "open Twitch Activate "
                        "and copy an 8-character code for you to paste there.",
                        tab);
@@ -490,7 +490,7 @@ private:
         if (!opened)
         {
             box.setInformativeText(
-                "JilChat Chatterino could not open Twitch automatically. Open "
+                "Schnapperino could not open Twitch automatically. Open "
                 "https://www.twitch.tv/ yourself, then follow the same steps.");
         }
         box.exec();
@@ -602,7 +602,7 @@ private:
                                        Qt::WindowStaysOnTopHint);
                     box.setWindowTitle("Browser Error");
                     box.setIcon(QMessageBox::Warning);
-                    box.setText("JilChat Chatterino could not open your "
+                    box.setText("Schnapperino could not open your "
                                 "browser automatically.");
                     box.setInformativeText("Please go to " + verificationUri +
                                            " and enter the code displayed.");
@@ -716,10 +716,9 @@ private:
         if (error == "slow_down" || message == "slow_down")
         {
             this->devicePollIntervalMs_ += 5000;
-            setLabelStatus(
-                this->deviceStatusLabel_,
-                "Twitch asked JilChat Chatterino to poll more slowly. "
-                "Still waiting for approval...");
+            setLabelStatus(this->deviceStatusLabel_,
+                           "Twitch asked Schnapperino to poll more slowly. "
+                           "Still waiting for approval...");
             this->devicePollTimer_->start(this->devicePollIntervalMs_);
             return;
         }

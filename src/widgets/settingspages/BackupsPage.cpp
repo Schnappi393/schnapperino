@@ -110,14 +110,14 @@ void restartAfterStaging(QWidget *parent)
         return;
     }
     QMessageBox::information(
-        parent, u"JilChat Chatterino - Restart needed"_s,
-        u"JilChat Chatterino couldn't restart by itself. Close it and open it "
+        parent, u"Schnapperino - Restart needed"_s,
+        u"Schnapperino couldn't restart by itself. Close it and open it "
         u"again to "
         u"finish. Settings you change until then will be lost."_s);
 }
 
 const QString OTHER_INSTANCES_NOTE =
-    u"Close any other running JilChat Chatterino first, or it might save "
+    u"Close any other running Schnapperino first, or it might save "
     u"over this."_s;
 
 }  // namespace
@@ -199,11 +199,11 @@ QWidget *BackupsPage::createImportTab()
 {
     auto *page = new QWidget(this);
     auto *layout = new QVBoxLayout(page);
-    layout->addWidget(makeDescription(
-        u"Import settings from a file that was exported from JilChat "
-        u"Chatterino or "
-        u"Moltorino."_s,
-        page));
+    layout->addWidget(
+        makeDescription(u"Import settings from a file that was exported from "
+                        u"Schnapperino or "
+                        u"Moltorino."_s,
+                        page));
 
     auto *fileRow = new QHBoxLayout;
     auto *chooseButton = new QPushButton(u"Choose file..."_s, page);
@@ -260,7 +260,7 @@ QWidget *BackupsPage::createRecoveryTab()
     auto *page = new QWidget(this);
     auto *layout = new QVBoxLayout(page);
     layout->addWidget(makeDescription(
-        u"JilChat Chatterino keeps backups of these files every time it saves "
+        u"Schnapperino keeps backups of these files every time it saves "
         u"them. "
         u"Choose a backup for each one you want to restore. Copies of your "
         u"current files are kept, so a restore can be undone from here too."_s,
@@ -333,12 +333,12 @@ void BackupsPage::exportToFile()
         settingstransfer::exportSettings(settingsDirectory(), selected);
     if (!contents)
     {
-        QMessageBox::warning(this, u"JilChat Chatterino - Export failed"_s,
+        QMessageBox::warning(this, u"Schnapperino - Export failed"_s,
                              contents.error());
         return;
     }
 
-    const auto fileName = u"jilchat-chatterino-settings-%1.json"_s.arg(
+    const auto fileName = u"schnapperino-settings-%1.json"_s.arg(
         QDate::currentDate().toString(Qt::ISODate));
     const auto path = QFileDialog::getSaveFileName(
         this, u"Export settings"_s,
@@ -354,7 +354,7 @@ void BackupsPage::exportToFile()
         file.write(*contents) != contents->size() || !file.commit())
     {
         QMessageBox::warning(
-            this, u"JilChat Chatterino - Export failed"_s,
+            this, u"Schnapperino - Export failed"_s,
             u"Couldn't write %1."_s.arg(QFileInfo(path).fileName()));
         return;
     }
@@ -436,7 +436,7 @@ void BackupsPage::updateImportActions()
     else
     {
         this->importStatus_->setText(
-            u"JilChat Chatterino needs to restart to import this."_s);
+            u"Schnapperino needs to restart to import this."_s);
     }
 }
 
@@ -454,7 +454,7 @@ void BackupsPage::applyImportNow()
         this->mergeLists_->isChecked());
     if (!applied)
     {
-        QMessageBox::warning(this, u"JilChat Chatterino - Import failed"_s,
+        QMessageBox::warning(this, u"Schnapperino - Import failed"_s,
                              applied.error());
         this->updateImportActions();
         return;
@@ -473,8 +473,8 @@ void BackupsPage::importAndRestart()
         return;
     }
     if (QMessageBox::question(
-            this, u"JilChat Chatterino - Import settings"_s,
-            u"Import the selected settings and restart JilChat Chatterino "
+            this, u"Schnapperino - Import settings"_s,
+            u"Import the selected settings and restart Schnapperino "
             u"now?\n\n"_s %
                 OTHER_INSTANCES_NOTE) != QMessageBox::Yes)
     {
@@ -488,7 +488,7 @@ void BackupsPage::importAndRestart()
                                       this->mergeLists_->isChecked());
     if (!staged)
     {
-        QMessageBox::warning(this, u"JilChat Chatterino - Import failed"_s,
+        QMessageBox::warning(this, u"Schnapperino - Import failed"_s,
                              staged.error());
         return;
     }
@@ -599,8 +599,8 @@ void BackupsPage::restoreSelected()
     }
 
     if (QMessageBox::question(
-            this, u"JilChat Chatterino - Restore backup"_s,
-            u"Restore the backup of your %1 and restart JilChat Chatterino "
+            this, u"Schnapperino - Restore backup"_s,
+            u"Restore the backup of your %1 and restart Schnapperino "
             u"now?\n\n"_s.arg(names.join(u", "_s)) %
                 OTHER_INSTANCES_NOTE) != QMessageBox::Yes)
     {
@@ -610,7 +610,7 @@ void BackupsPage::restoreSelected()
     auto staged = settingstransfer::stageRecovery(settingsDirectory(), files);
     if (!staged)
     {
-        QMessageBox::warning(this, u"JilChat Chatterino - Restore failed"_s,
+        QMessageBox::warning(this, u"Schnapperino - Restore failed"_s,
                              staged.error());
         return;
     }

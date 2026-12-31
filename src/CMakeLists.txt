@@ -1678,7 +1678,7 @@ if (BUILD_APP)
     target_link_libraries(${EXECUTABLE_PROJECT} PUBLIC ${LIBRARY_PROJECT})
 
     set_target_directory_hierarchy(${EXECUTABLE_PROJECT})
-    set_target_properties(${EXECUTABLE_PROJECT} PROPERTIES OUTPUT_NAME "JilChatChatterino")
+    set_target_properties(${EXECUTABLE_PROJECT} PROPERTIES OUTPUT_NAME "Schnapperino")
 
     # ffmpeg and ffprobe convert the videos chosen as theme backgrounds. They
     # and their licenses sit in support/media next to the program, also in
@@ -1788,13 +1788,13 @@ if (BUILD_APP)
                 )
 
         install(FILES ${CMAKE_SOURCE_DIR}/resources/com.chatterino.chatterino.desktop
-                RENAME com.jilence.jilchatchatterino.desktop
+                RENAME io.github.schnappi393.schnapperino.desktop
                 DESTINATION share/applications
                 )
 
         # the folder says 256x256, so the icon must be that size exactly
         install(FILES ${CMAKE_SOURCE_DIR}/resources/icon-256.png
-                RENAME com.jilence.jilchatchatterino.png
+                RENAME io.github.schnappi393.schnapperino.png
                 DESTINATION share/icons/hicolor/256x256/apps
                 )
     endif ()
@@ -1919,8 +1919,8 @@ if (APPLE AND BUILD_APP)
     set_target_properties(${EXECUTABLE_PROJECT} PROPERTIES MACOSX_BUNDLE TRUE)
     set_target_properties(${EXECUTABLE_PROJECT}
         PROPERTIES
-        MACOSX_BUNDLE_BUNDLE_NAME "JilChat Chatterino"
-        MACOSX_BUNDLE_GUI_IDENTIFIER "com.jilence.jilchatchatterino"
+        MACOSX_BUNDLE_BUNDLE_NAME "Schnapperino"
+        MACOSX_BUNDLE_GUI_IDENTIFIER "io.github.schnappi393.schnapperino"
         MACOSX_BUNDLE_LONG_VERSION_STRING "${PROJECT_VERSION}"
         MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
         MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"

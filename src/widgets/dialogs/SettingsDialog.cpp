@@ -64,7 +64,7 @@ SettingsDialog::SettingsDialog(QWidget *parent)
 {
     this->setObjectName("SettingsDialog");
     this->setProperty("newDesign", modernstyle::enabled());
-    this->setWindowTitle("JilChat Chatterino Settings");
+    this->setWindowTitle("Schnapperino Settings");
     this->setWindowRole(u"chatterino.settings"_s);
     // Disable the ? button in the titlebar until we decide to use it
     this->setWindowFlags(this->windowFlags() &
@@ -280,7 +280,7 @@ void SettingsDialog::addTabs()
     // clang-format off
     this->addTab([]{return new GeneralPage;},          "General",        ":/settings/about.svg", SettingsTabId::General);
     this->addTab([]{return new CustomizationPage;},    "Customization",  ":/settings/customization.svg", SettingsTabId::Customization);
-    this->addTab([]{return new JilChatPage;},          "JilChat Chatterino", ":/settings/jilchat.svg", SettingsTabId::JilChat);
+    this->addTab([]{return new JilChatPage;},          "Schnapperino", ":/settings/jilchat.svg", SettingsTabId::JilChat);
     this->ui_.tabContainer->addSpacing(16);
     this->addTab([]{return new AccountsPage;},         "Accounts",       ":/settings/accounts.svg", SettingsTabId::Accounts);
     this->addTab([]{return new NicknamesPage;},        "Nicknames",      ":/settings/accounts.svg");

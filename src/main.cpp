@@ -175,7 +175,7 @@ int main(int argc, char **argv)
     QCoreApplication::setOrganizationDomain("chatterino.com");
     // Must match the installed .desktop / Flatpak app-id so the shell
     // associates this window with Leafyrino's icon (not Chatterino's).
-    QGuiApplication::setDesktopFileName("com.jilence.jilchatchatterino");
+    QGuiApplication::setDesktopFileName("io.github.schnappi393.schnapperino");
 #ifdef Q_OS_WIN
     SetCurrentProcessExplicitAppUserModelID(
         Version::instance().appUserModelID().c_str());
@@ -249,24 +249,22 @@ int main(int argc, char **argv)
         }
 
         qCInfo(chatterinoApp).noquote()
-            << "JilChat Chatterino Qt SSL library build version:"
+            << "Schnapperino Qt SSL library build version:"
             << QSslSocket::sslLibraryBuildVersionString();
         qCInfo(chatterinoApp).noquote()
-            << "JilChat Chatterino Qt SSL library version:"
+            << "Schnapperino Qt SSL library version:"
             << QSslSocket::sslLibraryVersionString();
 #if QT_VERSION >= QT_VERSION_CHECK(6, 1, 0)
         qCInfo(chatterinoApp).noquote()
-            << "JilChat Chatterino Qt SSL active backend:"
+            << "Schnapperino Qt SSL active backend:"
             << QSslSocket::activeBackend() << "of"
             << QSslSocket::availableBackends().join(", ");
 #    if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
-        qCInfo(chatterinoApp)
-            << "JilChat Chatterino Qt SSL active backend features:"
-            << QSslSocket::supportedFeatures();
+        qCInfo(chatterinoApp) << "Schnapperino Qt SSL active backend features:"
+                              << QSslSocket::supportedFeatures();
 #    endif
-        qCInfo(chatterinoApp)
-            << "JilChat Chatterino Qt SSL active backend protocols:"
-            << QSslSocket::supportedProtocols();
+        qCInfo(chatterinoApp) << "Schnapperino Qt SSL active backend protocols:"
+                              << QSslSocket::supportedProtocols();
 #endif
 
         // before anything reads the settings files

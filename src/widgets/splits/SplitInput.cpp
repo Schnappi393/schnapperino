@@ -1133,11 +1133,11 @@ void SplitInput::handleImagePaste(const QMimeData *source)
     if (getSettings()->askOnImageUpload.getValue())
     {
         QMessageBox msgBox(this->window());
-        msgBox.setWindowTitle("JilChat Chatterino");
+        msgBox.setWindowTitle("Schnapperino");
         msgBox.setText("Image upload");
         msgBox.setInformativeText(
             "You are uploading an image to a 3rd party service not in "
-            "control of the JilChat Chatterino team. You may not be able to "
+            "control of the Schnapperino team. You may not be able to "
             "remove the image from the site. Are you okay with this?");
         auto *cancel = msgBox.addButton(QMessageBox::Cancel);
         auto *yes = msgBox.addButton(QMessageBox::Yes);
@@ -1202,7 +1202,7 @@ void SplitInput::handleUrlPaste(const QString &url, QTextCursor cursor)
     if (getSettings()->askOnUrlShorten.getValue())
     {
         QMessageBox msgBox(this->window());
-        msgBox.setWindowTitle("JilChat Chatterino");
+        msgBox.setWindowTitle("Schnapperino");
         msgBox.setText("URL Shortener");
         msgBox.setInformativeText(
             QString("You are about to shorten this URL using a 3rd party "

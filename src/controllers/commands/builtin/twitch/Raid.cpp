@@ -138,7 +138,7 @@ QString raidAuthRequiredMessage()
 {
     return QStringLiteral(
         "Raid controls need a broadcaster or editor account. Add it in "
-        "Settings -> JilChat Chatterino -> Authentication, then try again.");
+        "Settings -> Schnapperino -> Authentication, then try again.");
 }
 
 QString raidAuthMessage(const QString &authError)

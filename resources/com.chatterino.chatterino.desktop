@@ -1,11 +1,11 @@
 [Desktop Entry]
 Type=Application
 Version=1.0
-Name=JilChat Chatterino
-GenericName=JilChat Chatterino
+Name=Schnapperino
+GenericName=Schnapperino
 Comment=Chat client for Twitch
-Exec=JilChatChatterino
-Icon=com.jilence.jilchatchatterino
+Exec=Schnapperino
+Icon=io.github.schnappi393.schnapperino
 Terminal=false
 Categories=Network;InstantMessaging;
 StartupWMClass=chatterino

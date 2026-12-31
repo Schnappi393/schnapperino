@@ -135,8 +135,7 @@ namespace chatterino {
 Args::Args(const QApplication &app)
 {
     QCommandLineParser parser;
-    parser.setApplicationDescription(
-        "JilChat Chatterino Client for Twitch Chat");
+    parser.setApplicationDescription("Schnapperino Client for Twitch Chat");
     parser.addHelpOption();
 
     auto crashRecoveryOption = hiddenOption("crash-recovery");

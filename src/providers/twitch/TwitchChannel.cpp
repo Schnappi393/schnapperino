@@ -552,9 +552,9 @@ bool isWarningAcknowledgeNotice(const QString &text)
 QString chatWarningAuthFallbackText(const QString &channelName)
 {
     return QString("You have an active warning in this channel. "
-                   "Authenticate in Settings -> JilChat Chatterino -> "
+                   "Authenticate in Settings -> Schnapperino -> "
                    "Authentication to "
-                   "view and acknowledge it in JilChat Chatterino, or open "
+                   "view and acknowledge it in Schnapperino, or open "
                    "https://www.twitch.tv/%1 in your browser.")
         .arg(channelName);
 }
@@ -563,7 +563,7 @@ QString chatWarningMissingDetailsText(const QString &channelName)
 {
     return QString(
                "Your message was blocked because of an active warning, but "
-               "JilChat Chatterino could not load the warning details yet. Try "
+               "Schnapperino could not load the warning details yet. Try "
                "again in "
                "a moment, or open https://www.twitch.tv/%1 in your browser to "
                "acknowledge it.")
@@ -590,7 +590,7 @@ MessagePtr makeChatWarningMessage(const TwitchChannel &channel,
     const auto reason = sanitizeChatWarningReason(warning.reason);
     const auto text =
         QStringLiteral(
-            "JilChat Chatterino: You received a warning: \"%1\" Acknowledge")
+            "Schnapperino: You received a warning: \"%1\" Acknowledge")
             .arg(reason);
     const auto timestamp = warning.createdAt.isValid()
                                ? warning.createdAt.toLocalTime().time()
@@ -600,8 +600,8 @@ MessagePtr makeChatWarningMessage(const TwitchChannel &channel,
     builder.message().id = chatWarningMessageId(warning);
     builder.message().channelName = channel.getName();
     builder.message().loginName = QStringLiteral("leafyrino");
-    builder.message().displayName = QStringLiteral("JilChat Chatterino");
-    builder.message().localizedName = QStringLiteral("JilChat Chatterino");
+    builder.message().displayName = QStringLiteral("Schnapperino");
+    builder.message().localizedName = QStringLiteral("Schnapperino");
     builder.message().usernameColor = QColor("#FFA500");
     builder.message().timestamp = warning.createdAt.isValid()
                                       ? warning.createdAt
@@ -614,9 +614,9 @@ MessagePtr makeChatWarningMessage(const TwitchChannel &channel,
     builder.message().flags.set(MessageFlag::DoNotTriggerNotification);
 
     builder.emplace<TimestampElement>(timestamp);
-    builder.emplace<TextElement>(
-        "JilChat Chatterino:", MessageElementFlag::Text,
-        MessageColor(QColor("#FFA500")), FontStyle::ChatMediumBold);
+    builder.emplace<TextElement>("Schnapperino:", MessageElementFlag::Text,
+                                 MessageColor(QColor("#FFA500")),
+                                 FontStyle::ChatMediumBold);
     builder.emplace<TextElement>("You received a warning:",
                                  MessageElementFlag::Text, MessageColor::Text);
     builder.emplace<TextElement>(u"\"" % reason % u"\"",

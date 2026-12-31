@@ -186,7 +186,7 @@ MoltorinoPage::MoltorinoPage(GeneralPageView &pageView)
 
     view->addTitle("Authentication");
     view->addDescription(
-        "Logging in enables JilChat Chatterino features like pins, polls, "
+        "Logging in enables Schnapperino features like pins, polls, "
         "predictions, and channel points.");
 
     auto *tokenControls = new QFrame(view);
@@ -200,7 +200,7 @@ MoltorinoPage::MoltorinoPage(GeneralPageView &pageView)
 
     this->addAuthAccountButton_ = new QPushButton("Log In", tokenControls);
     this->addAuthAccountButton_->setToolTip(
-        "Log in or manage saved JilChat Chatterino accounts.");
+        "Log in or manage saved Schnapperino accounts.");
     this->refreshAuthAccountsButton_ =
         new QPushButton("Refresh Accounts", tokenControls);
     this->refreshAuthAccountsButton_->setToolTip(
@@ -562,12 +562,11 @@ MoltorinoPage::MoltorinoPage(GeneralPageView &pageView)
 
     SettingWidget::checkbox("Show predictions", s.enablePredictions)
         ->setTooltip("Show prediction banners and open prediction menus from "
-                     "JilChat Chatterino.")
+                     "Schnapperino.")
         ->addTo(*view);
 
     SettingWidget::checkbox("Show polls", s.enablePolls)
-        ->setTooltip(
-            "Show poll banners and open poll menus from JilChat Chatterino.")
+        ->setTooltip("Show poll banners and open poll menus from Schnapperino.")
         ->addTo(*view);
 
     addBannerScaleDropdown("Prediction banner content scale",
@@ -704,7 +703,7 @@ MoltorinoPage::MoltorinoPage(GeneralPageView &pageView)
     SettingWidget::checkbox("Claim bonus points automatically",
                             s.autoClaimPointsBonus)
         ->setTooltip(
-            "When a channel offers a \"Claim bonus\" chest, JilChat Chatterino "
+            "When a channel offers a \"Claim bonus\" chest, Schnapperino "
             "claims it for you. Twitch only offers the bonus while you're "
             "watching the stream.")
         ->addTo(*view);
@@ -1370,11 +1369,11 @@ MoltorinoPage::MoltorinoPage(GeneralPageView &pageView)
                             s.loadOlderUsercardMessages)
         ->setTooltip(
             "Load older messages of a user on the usercard, beyond what is in "
-            "the chat. In channels your JilChat Chatterino login (JilChat "
-            "Chatterino -> "
+            "the chat. In channels your Schnapperino login ("
+            "Schnapperino -> "
             "Authentication) can moderate they come from Twitch's moderator "
             "history, elsewhere from the public logs (needs \"Use "
-            "public logs\" on the JilChat Chatterino page). When disabled, the "
+            "public logs\" on the Schnapperino page). When disabled, the "
             "usercard only shows messages from the chat.")
         ->addKeywords({"usercard", "messages", "history", "logs"})
         ->addTo(*view);
@@ -1383,8 +1382,8 @@ MoltorinoPage::MoltorinoPage(GeneralPageView &pageView)
         ->conditionallyEnabledBy(s.loadOlderUsercardMessages)
         ->setTooltip(
             "Show a usercard button for loading older messages: from "
-            "the Twitch mod history in channels your JilChat Chatterino login "
-            "(JilChat Chatterino -> Authentication) can moderate, otherwise "
+            "the Twitch mod history in channels your Schnapperino login "
+            "(Schnapperino -> Authentication) can moderate, otherwise "
             "from the public logs.")
         ->addKeywords({"usercard", "messages", "load", "button"})
         ->addTo(*view);
@@ -1459,7 +1458,7 @@ MoltorinoPage::MoltorinoPage(GeneralPageView &pageView)
 
 #ifndef Q_OS_MACOS
     view->addTitle("Tray");
-    view->addDescription("Keep JilChat Chatterino running in the tray after "
+    view->addDescription("Keep Schnapperino running in the tray after "
                          "closing the window.");
 
     const bool trayAvailable = QSystemTrayIcon::isSystemTrayAvailable();
@@ -1479,11 +1478,10 @@ MoltorinoPage::MoltorinoPage(GeneralPageView &pageView)
     }
 
     auto *hideToTrayWidget =
-        SettingWidget::checkbox("Hide to tray when closing JilChat Chatterino",
+        SettingWidget::checkbox("Hide to tray when closing Schnapperino",
                                 s.trayHideOnClose)
-            ->setTooltip(
-                "Closing the main window hides JilChat Chatterino to the "
-                "system tray instead of disconnecting from chat.");
+            ->setTooltip("Closing the main window hides Schnapperino to the "
+                         "system tray instead of disconnecting from chat.");
     hideToTrayWidget->setEnabled(trayAvailable);
     hideToTrayWidget->addTo(*view);
 
@@ -1493,7 +1491,7 @@ MoltorinoPage::MoltorinoPage(GeneralPageView &pageView)
             s.trayNotifyOnSoundHighlights)
             ->setTooltip("Only highlight rules with Play sound enabled "
                          "will show a notification while "
-                         "JilChat Chatterino is hidden.");
+                         "Schnapperino is hidden.");
     notifyWidget->setEnabled(notificationAvailable);
     notifyWidget->addTo(*view);
 #endif
@@ -1697,8 +1695,7 @@ MoltorinoPage::MoltorinoPage(GeneralPageView &pageView)
 
     view->addTitle("Miscellaneous");
     auto *miscDesc = new SignalLabel(this);
-    miscDesc->setText(
-        "General JilChat Chatterino tweaks and interface adjustments.");
+    miscDesc->setText("General Schnapperino tweaks and interface adjustments.");
     miscDesc->setWordWrap(true);
     miscDesc->setStyleSheet("QLabel { color: #9aa0a6; }");
     view->addWidget(miscDesc);

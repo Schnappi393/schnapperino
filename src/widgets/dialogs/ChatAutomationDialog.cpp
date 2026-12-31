@@ -2831,8 +2831,8 @@ void ChatAutomationDialog::refreshEditorState()
     this->botSetup_->setVisible(needsBotSetup);
     this->useBotBadge_->setToolTip(
         botConfigured
-            ? QStringLiteral("Send through the bot badge account in JilChat "
-                             "Chatterino settings.")
+            ? QStringLiteral("Send through the bot badge account in "
+                             "Schnapperino settings.")
             : QStringLiteral("This rule needs a bot badge account configured "
                              "before it can run."));
     this->response_->setPlaceholderText(
@@ -2867,7 +2867,7 @@ void ChatAutomationDialog::refreshEditorState()
     if (needsBotSetup)
     {
         this->responseHint_->setText(QStringLiteral(
-            "Set up a bot badge account in JilChat Chatterino settings "
+            "Set up a bot badge account in Schnapperino settings "
             "before this rule can run."));
     }
     const auto mode =

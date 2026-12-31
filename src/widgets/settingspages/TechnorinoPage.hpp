@@ -12,7 +12,7 @@ class GeneralPageView;
 class DescriptionLabel;
 struct DropdownArgs;
 
-/// The settings that came from Technorino, shown on the JilChat Chatterino page
+/// The settings that came from Technorino, shown on the Schnapperino page
 class TechnorinoPage : public QWidget
 {
     Q_OBJECT

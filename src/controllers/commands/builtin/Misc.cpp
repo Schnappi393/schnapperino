@@ -120,7 +120,7 @@ QString normalizeFollowError(bool unfollow, const QString &error)
     {
         normalized =
             "This saved login cannot use follow commands. Re-login with "
-            "Device Login in Settings -> JilChat Chatterino -> Authentication, "
+            "Device Login in Settings -> Schnapperino -> Authentication, "
             "then "
             "try again.";
     }

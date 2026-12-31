@@ -259,7 +259,7 @@ void ChannelPointsChartDialog::refreshHeader()
         QStringLiteral("%1's channel points")
             .arg(channelDisplayName(this->channel_)));
     this->headerSubtitleLabel_->setText(QStringLiteral(
-        "Only logged while JilChat Chatterino is open. Dates are shown "
+        "Only logged while Schnapperino is open. Dates are shown "
         "in UTC."));
 }
 

@@ -562,7 +562,7 @@ void WrappedDialog::paintSlide(QPainter &p, const QRectF &card,
             {
                 drawCentered(
                     p, QRectF(body.left(), card.top() + 420, body.width(), 40),
-                    QStringLiteral("JilChat Chatterino started counting on %1.")
+                    QStringLiteral("Schnapperino started counting on %1.")
                         .arg(QLocale().toString(s.countingSince,
                                                 QLocale::LongFormat)),
                     uiFont(12, false),
@@ -575,11 +575,10 @@ void WrappedDialog::paintSlide(QPainter &p, const QRectF &card,
             heading(QStringLiteral("Not much yet"));
             drawCentered(
                 p, body.adjusted(10, 80, -10, -80),
-                QStringLiteral(
-                    "JilChat Chatterino only just started counting.\n\n"
-                    "Chat for a while and come back: your "
-                    "messages, channels, emotes and more "
-                    "will show up here."),
+                QStringLiteral("Schnapperino only just started counting.\n\n"
+                               "Chat for a while and come back: your "
+                               "messages, channels, emotes and more "
+                               "will show up here."),
                 uiFont(17, false), WHITE);
             break;
 

@@ -22,7 +22,7 @@ Version::Version()
     , dateOfBuild_(QStringLiteral(CHATTERINO_CMAKE_GEN_DATE))
     , isNightly_(CHATTERINO_NIGHTLY_BUILD == 1)
 {
-    this->fullVersion_ = "JilChat Chatterino v." + this->version_;
+    this->fullVersion_ = "Schnapperino v." + this->version_;
 
 #ifndef NDEBUG
     this->fullVersion_ += " DEBUG";
@@ -39,8 +39,8 @@ Version::Version()
     this->generateExtraString();
 
 #ifdef Q_OS_WIN
-    // keep in sync with .CI/installer/JilChatSetup.cs
-    this->appUserModelID_ = L"Jilence.JilChatChatterino";
+    // keep in sync with .CI/installer/SchnapperinoSetup.cs
+    this->appUserModelID_ = L"Schnappi393.Schnapperino";
 #endif
 }
 
@@ -136,7 +136,7 @@ void Version::generateBuildString()
 
     s +=
         QString(
-            R"( (commit <a href="https://github.com/Jilence/jilchat-chatterino/commit/%1">%1</a>)")
+            R"( (commit <a href="https://github.com/Schnappi393/schnapperino/commit/%1">%1</a>)")
             .arg(this->commitHash());
     if (this->isModified())
     {

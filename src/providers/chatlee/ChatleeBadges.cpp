@@ -67,8 +67,8 @@ QJsonObject parseObject(const QByteArray &payload)
 
 QByteArray ChatleeBadges::userAgent()
 {
-    return QStringLiteral("JilChatChatterino/%1 (+https://github.com/Jilence/"
-                          "jilchat-chatterino)")
+    return QStringLiteral("Schnapperino/%1 (+https://github.com/Schnappi393/"
+                          "schnapperino)")
         .arg(Version::instance().version())
         .toUtf8();
 }

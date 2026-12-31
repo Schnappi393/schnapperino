@@ -270,7 +270,7 @@ void LeafyrinoPage::initLayout(GeneralPageView &layout)
         ->addTo(layout);
     SettingWidget::checkbox("Show follow button", s.showFollowButtonInUsercard)
         ->setTooltip("Show a follow/unfollow button on usercards. Requires "
-                     "JilChat Chatterino login (Settings → JilChat Chatterino "
+                     "Schnapperino login (Settings → Schnapperino "
                      "→ Authentication).")
         ->addKeywords({"usercard", "follow", "button"})
         ->addTo(layout);
@@ -320,8 +320,8 @@ void LeafyrinoPage::initLayout(GeneralPageView &layout)
         ->addTo(layout);
 
     layout.addDescription(
-        "Follow notifications require JilChat Chatterino login "
-        "(Settings → JilChat Chatterino → Authentication), experimental "
+        "Follow notifications require Schnapperino login "
+        "(Settings → Schnapperino → Authentication), experimental "
         "EventSub "
         "enabled under Settings → General, and an app restart after turning "
         "EventSub on.");

@@ -14,7 +14,7 @@ namespace chatterino {
 class GeneralPageView;
 class SignalLabel;
 
-/// The settings that came from Moltorino, shown on the JilChat Chatterino page
+/// The settings that came from Moltorino, shown on the Schnapperino page
 class MoltorinoPage : public QWidget
 {
     Q_OBJECT
